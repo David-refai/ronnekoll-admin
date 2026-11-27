@@ -9,7 +9,7 @@ import { ScanInput } from '@/components/Scan';
 import { FilterMenu } from '@/components/FilterMenu';
 import { PageState, useReady } from '@/components/PageState';
 import { InvColumnBanner } from '@/components/InvColumnBanner';
-import { changeDeviceStatus, log, seen } from '@/lib/actions';
+import { allowedStatus, changeDeviceStatus, log, seen } from '@/lib/actions';
 import { buildDevices, serialKey, unique, type DeviceView } from '@/lib/derive';
 import { exportXlsx } from '@/lib/export';
 import { relDate, todayIso } from '@/lib/format';
@@ -22,7 +22,7 @@ function scopeLabel(s: Scope) {
   return s.kind === 'alla' ? 'Alla enheter' : `${s.kind === 'klass' ? 'Klass' : s.kind === 'plats' ? 'Plats' : 'Kategori'} ${s.value}`;
 }
 function inScope(d: DeviceView, s: Scope) {
-  if (d.status === 'Kasserad') return false;
+  if (d.status === 'Skrotad') return false;
   if (s.kind === 'alla') return true;
   if (s.kind === 'klass') return d.klass === s.value;
   if (s.kind === 'plats') return d.plats === s.value;
@@ -141,7 +141,7 @@ function Session({ inv, devices, rows, onBack }: { inv: TRow; devices: DeviceVie
     try {
       await store.create('inventeringsrader', { Title: d?.serial ?? k, InventeringID: inv._id, EnhetID: d?.serial ?? k, Skannad: new Date().toISOString(), PlatsVidSkanning: plats });
       if (!d) return setFb({ state: 'error', title: 'Okänd enhet', serial: k, detail: 'Finns inte i Enheter — importera den.' });
-      await store.update('enheter', d.id, { ...seen(store), ...(d.status === 'Saknas' ? { Status: d.holder ? (d.holder.kind === 'utlaning' ? 'Utlånad' : 'Tilldelad') : 'Tillgänglig' } : {}) });
+      await store.update('enheter', d.id, { ...seen(store), ...(d.status === 'Saknad' ? { Status: d.holder ? (d.holder.kind === 'utlaning' ? allowedStatus(store, 'Utlånad – tillfälligt') ?? 'Tilldelad' : 'Tilldelad') : 'Tillgänglig' } : {}) });
       if (!inScope(d, scope)) setFb({ state: 'warning', title: 'Fel plats', serial: d.assetId || d.serial, detail: `Tillhör ${d.klass || d.plats || '—'}${d.holder ? ' · ' + d.holder.namn : ''}` });
       else setFb({ state: 'success', title: 'Hittad', serial: d.assetId || d.serial, detail: d.holder ? `${d.holder.namn} (${d.holder.klass})` : d.modell });
     } catch (e) {
@@ -157,9 +157,9 @@ function Session({ inv, devices, rows, onBack }: { inv: TRow; devices: DeviceVie
   };
 
   const markMissing = async () => {
-    for (const d of missing) if (d.status !== 'Saknas') await changeDeviceStatus(store, d, 'Saknas');
+    for (const d of missing) if (d.status !== 'Saknad') await changeDeviceStatus(store, d, 'Saknad');
     setConfirmMissing(false);
-    store.toast({ icon: 'help', message: `${missing.length} enheter markerade som Saknas` });
+    store.toast({ icon: 'help', message: `${missing.length} enheter markerade som Saknad` });
   };
 
   const devCols: Column<DeviceView>[] = [
@@ -212,7 +212,7 @@ function Session({ inv, devices, rows, onBack }: { inv: TRow; devices: DeviceVie
         <Chip label="Hittade" count={found.length} selected={tab === 'hittade'} onClick={() => setTab('hittade')} />
         <Chip label="Oväntade" count={unexpected.length} selected={tab === 'ovantade'} onClick={() => setTab('ovantade')} />
         {tab === 'saknas' && missing.length > 0 && !open && (
-          <Button variant="danger-text" size="sm" icon="help" disabled={store.readOnly} onClick={() => setConfirmMissing(true)}>Markera alla som Saknas</Button>
+          <Button variant="danger-text" size="sm" icon="help" disabled={store.readOnly} onClick={() => setConfirmMissing(true)}>Markera alla som Saknad</Button>
         )}
       </div>
       {tab === 'saknas' && (missing.length ? <DataTable<DeviceView> columns={devCols} rows={missing} density="compact" /> : <Banner tone="success" title="Inget saknas">Alla förväntade enheter är skannade.</Banner>)}
@@ -221,9 +221,9 @@ function Session({ inv, devices, rows, onBack }: { inv: TRow; devices: DeviceVie
       {open && missing.length > 0 && <span className="small muted">Avsluta inventeringen för att kunna markera de som saknas.</span>}
 
       {confirmMissing && (
-        <Dialog open onClose={() => setConfirmMissing(false)} tone="danger" icon="help" title={`Markera ${missing.length} enheter som Saknas?`}
+        <Dialog open onClose={() => setConfirmMissing(false)} tone="danger" icon="help" title={`Markera ${missing.length} enheter som Saknad?`}
           actions={<><Button variant="text" onClick={() => setConfirmMissing(false)}>Avbryt</Button><Button variant="danger" onClick={markMissing}>Markera</Button></>}>
-          <span>De får status Saknas. Hittas en enhet senare räcker det att skanna den i en ny inventering — då blir den Tillgänglig igen.</span>
+          <span>De får status Saknad. Hittas en enhet senare räcker det att skanna den i en ny inventering — då blir den Tillgänglig igen.</span>
         </Dialog>
       )}
     </>

@@ -277,7 +277,7 @@ function EnheterInner() {
             closeSheet();
           }}
         >
-          <span>Använd bara Ta bort för felregistrerade enheter (t.ex. dubbletter från en import). En enhet som slutat användas ska få status <b>Kasserad</b> så att historiken finns kvar.</span>
+          <span>Använd bara Ta bort för felregistrerade enheter (t.ex. dubbletter från en import). En enhet som slutat användas ska få status <b>Skrotad</b> så att historiken finns kvar.</span>
         </ConfirmDelete>
       )}
       {statusFor && <StatusDialog device={devices.find((d) => d.id === statusFor.id) ?? statusFor} devices={devices} onClose={() => setStatusFor(null)} />}
@@ -294,7 +294,7 @@ function BulkDialog({ kind, devices, onClose }: { kind: 'status' | 'plats' | 'ka
   const [status, setStatus] = React.useState<DeviceStatus>('Tillgänglig');
   const [plats, setPlats] = React.useState('');
   const [busy, setBusy] = React.useState(false);
-  const target: DeviceStatus = kind === 'kassera' ? 'Kasserad' : status;
+  const target: DeviceStatus = kind === 'kassera' ? 'Skrotad' : status;
   // Lent/assigned devices need a per-device decision, and Tilldelad/Utlånad can't be typed in — skip them in bulk.
   const blocked = kind !== 'plats' ? devices.filter((d) => ['decision', 'block'].includes(statusRule(d, target).kind)) : [];
   const ok = devices.filter((d) => !blocked.includes(d));
@@ -348,7 +348,7 @@ function BulkDialog({ kind, devices, onClose }: { kind: 'status' | 'plats' | 'ka
           <input id="bulk-plats" className="select" value={plats} onChange={(e) => setPlats(e.target.value)} placeholder="IT-förråd" autoFocus />
         </div>
       )}
-      {kind === 'kassera' && <span>Enheterna får status Kasserad. Historiken finns kvar och kan ångras genom att ändra status igen.</span>}
+      {kind === 'kassera' && <span>Enheterna får status Skrotad. Historiken finns kvar och kan ångras genom att ändra status igen.</span>}
       {blocked.length > 0 && (
         <span className="small" style={{ color: 'var(--status-amber)', fontWeight: 600 }}>
           {blocked.length} av enheterna hoppas över: utlånade eller tilldelade enheter öppnar du en i taget (appen frågar om lånet/tilldelningen), och Tilldelad/Utlånad sätts bara via Tilldelning eller Tillfällig utlåning.

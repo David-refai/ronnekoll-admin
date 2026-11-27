@@ -1,4 +1,4 @@
-import { deviceStatus, str, yes, type Data, type DeviceStatus, type Row } from './lists';
+import { DEVICE_STATUSES, UNASSIGNED_AGANDE, deviceStatus, str, yes, type Data, type DeviceStatus, type Row } from './lists';
 import { invValue } from './lists';
 import { cleanScan } from './scan';
 
@@ -135,11 +135,17 @@ export function overview(data: Data, devices: DeviceView[]) {
     total: devices.length,
     tilldelade: count('Tilldelad'),
     tillgangliga: count('Tillgänglig'),
+    // Tillgänglig and not set aside for anyone (Agandetyp Ej tilldelad / Klassuppsättning)
+    lediga: devices.filter((d) => d.status === 'Tillgänglig' && UNASSIGNED_AGANDE.includes(d.agande)).length,
     utlanade: count('Utlånad – tillfälligt'),
     trasiga: count('Trasig'),
     reparation: count('Under reparation'),
-    kasserade: count('Kasserad'),
-    saknas: count('Saknas'),
+    skrotade: count('Skrotad'),
+    saknade: count('Saknad'),
+    stulna: count('Stulen'),
+    lasta: count('Låst'),
+    /** Values outside the list above (e.g. empty) — shown so nothing silently disappears from the totals. */
+    okanda: devices.filter((d) => !(DEVICE_STATUSES as readonly string[]).includes(d.status)).length,
     openFaults,
     oldFaults,
     openIssues,
@@ -234,11 +240,11 @@ export function statusRule(d: DeviceView, next: DeviceStatus): StatusRule {
   }
   const lent = h.kind === 'utlaning';
   const who = `${h.namn} (${h.klass})`;
-  if (next === 'Saknas') return { kind: 'warn', message: `${lent ? 'Lånet' : 'Tilldelningen'} till ${who} ligger kvar — återlämna den om enheten inte kommer tillbaka.` };
+  if (next === 'Låst') return { kind: 'warn', message: `${lent ? 'Lånet' : 'Tilldelningen'} till ${who} ligger kvar medan enheten är låst.` };
   if (lent && next === 'Tilldelad')
     return { kind: 'block', message: `Enheten är tillfälligt utlånad till ${who}. Återlämna lånet först och tilldela den sedan under Tilldelning.`, link: { label: 'Gå till Tillfällig utlåning', href: '/utlaning' } };
   if (!lent && next === 'Utlånad – tillfälligt')
     return { kind: 'block', message: `Enheten är tilldelad ${who}. Återlämna den först om den ska lånas ut till någon annan.`, link: { label: 'Gå till Återlämning', href: `/aterlamning?enhet=${enc}` } };
-  // Tillgänglig, Trasig, Under reparation, Kasserad: the loan/assignment must end (or the device be swapped).
+  // Tillgänglig, Trasig, Under reparation, Skrotad, Saknad, Stulen: the loan/assignment must end (or the device be swapped).
   return { kind: 'decision' };
 }

@@ -45,7 +45,7 @@ export function SwapDialog({ device, devices, onClose }: { device: DeviceView; d
       <div>
         <label className="field-label" htmlFor="swap-old">Vad händer med den gamla enheten?</label>
         <select id="swap-old" className="select" value={oldStatus} onChange={(e) => setOldStatus(e.target.value as DeviceStatus)}>
-          {(['Trasig', 'Under reparation', 'Tillgänglig', 'Kasserad', 'Saknas'] as DeviceStatus[]).map((s) => <option key={s}>{s}</option>)}
+          {(['Trasig', 'Under reparation', 'Tillgänglig', 'Saknad', 'Stulen', 'Skrotad'] as DeviceStatus[]).map((s) => <option key={s}>{s}</option>)}
         </select>
       </div>
       <span className="small muted">Loggas som nya händelser. Ingen historik skrivs över.</span>

@@ -139,7 +139,7 @@ export default function Oversikt() {
       <div className="grid-4">
         <KpiCard label="Totalt antal enheter" value={o.total} icon="laptop_chromebook" onClick={go('/enheter')} />
         <KpiCard label="Tilldelade" value={o.tilldelade} icon="person" tone="blue" delta={o.total ? `${Math.round((o.tilldelade / o.total) * 100)} %` : undefined} onClick={go('/enheter?status=Tilldelad')} />
-        <KpiCard label="Tillgängliga (lediga)" value={o.tillgangliga} icon="check_circle" tone="green" onClick={go('/enheter?status=Tillg%C3%A4nglig')} />
+        <KpiCard label="Tillgängliga" value={o.tillgangliga} icon="check_circle" tone="green" delta={`${o.lediga} lediga (ej tilldelade)`} onClick={go('/enheter?status=Tillg%C3%A4nglig')} />
         <KpiCard label="Utlånade idag" value={o.utlanade} icon="schedule" tone="violet" delta={o.overdue.length ? `${o.overdue.length} försenade` : undefined} deltaTone="red" onClick={go('/utlaning')} />
         <KpiCard label="Trasiga" value={o.trasiga} icon="broken_image" tone="red" onClick={go('/enheter?status=Trasig')} />
         <KpiCard label="Under reparation" value={o.reparation} icon="build" tone="amber" onClick={go('/enheter?status=Under%20reparation')} />
@@ -158,8 +158,8 @@ export default function Oversikt() {
               description={oldest ? `Äldst: ${str(oldest.ElevNamn)}, ${str(oldest.Klass)} — utlånad ${relDate(oldest['Utlåningsdatum'], false)}` : undefined}
               onClick={go('/utlaning')} />
           )}
-          {o.saknas > 0 && (
-            <AttentionCard count={o.saknas} tone="red" title="Enheter som saknas" description="Markerade som Saknas efter inventering" onClick={go('/enheter?status=Saknas')} />
+          {o.saknade > 0 && (
+            <AttentionCard count={o.saknade} tone="red" title="Saknade enheter" description="Status Saknad — t.ex. efter inventering" onClick={go('/enheter?status=Saknad')} />
           )}
           {o.oldFaults.length > 0 && (
             <AttentionCard count={o.oldFaults.length} tone="amber" title="Felanmälningar äldre än 7 dagar" onClick={go('/felanmalningar')} />
@@ -182,7 +182,7 @@ export default function Oversikt() {
           {o.mismatch.length > 0 && (
             <AttentionCard count={o.mismatch.length} tone="blue" title="Status och tilldelning stämmer inte" description="Se Datakvalitet" onClick={go('/datakvalitet')} />
           )}
-          {o.overdue.length + o.saknas + o.oldFaults.length + o.pwWaiting.length + o.studentsWithout.length + o.mismatch.length + extUrgent.length + extUnchecked === 0 && (
+          {o.overdue.length + o.saknade + o.oldFaults.length + o.pwWaiting.length + o.studentsWithout.length + o.mismatch.length + extUrgent.length + extUnchecked === 0 && (
             <div className="rk-card small muted">Inget att åtgärda just nu.</div>
           )}
         </section>
@@ -209,8 +209,11 @@ export default function Oversikt() {
               { label: 'Trasig', value: o.trasiga, tone: 'red' },
               { label: 'Under reparation', value: o.reparation, tone: 'amber' },
               { label: 'Utlånad – tillfälligt', value: o.utlanade, tone: 'violet' },
-              { label: 'Kasserad', value: o.kasserade, tone: 'gray' },
-              { label: 'Saknas', value: o.saknas, tone: 'crimson' },
+              { label: 'Låst', value: o.lasta, tone: 'violet' },
+              { label: 'Saknad', value: o.saknade, tone: 'crimson' },
+              { label: 'Stulen', value: o.stulna, tone: 'red' },
+              { label: 'Skrotad', value: o.skrotade, tone: 'gray' },
+              { label: 'Okänd status', value: o.okanda, tone: 'gray' },
             ] as { label: string; value: number; tone: Tone }[]).filter((x) => x.value > 0)}
           />
         </section>

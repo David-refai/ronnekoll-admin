@@ -13,7 +13,7 @@ import { useStore } from '@/lib/store';
 const PREFIX = 'RÖGR';
 const CAT_KEY = 'rk.pnCatalog';
 const KATEGORI: Record<string, { agande: string; produkt?: string }> = {
-  Elev: { agande: 'Tilldelad elev' }, Lånepool: { agande: 'Skolans lånepool' }, Personal: { agande: 'Personal' },
+  Elev: { agande: 'Ej tilldelad' }, Lånepool: { agande: 'Låna dator' }, Personal: { agande: 'Personal' },
 };
 
 /** Reads a manufacturer label: "S/N: 5CD… P/N: B80KCES#ABN Model: …", or just "5CD… B80KCES". */

@@ -1,7 +1,7 @@
 'use client';
 
 import * as graph from './graph';
-import { EMPTY_DATA, LISTS, PROVISION, type Data, type ListKey, type Row } from './lists';
+import { EMPTY_DATA, LISTS, LIST_ALIASES, PROVISION, type Data, type ListKey, type Row } from './lists';
 
 type ColType = 'text' | 'boolean' | 'number' | 'dateTime' | 'choice' | 'person' | 'lookup' | 'readonly';
 
@@ -39,8 +39,13 @@ export async function connect(hostname: string, sitePath: string): Promise<Conne
 
   await Promise.all(
     (Object.keys(LISTS) as ListKey[]).map(async (key) => {
-      const want = norm(LISTS[key]);
-      const found = all.find((l) => norm(l.displayName) === want || norm(l.name) === want);
+      // The merged device list is "Enheter_1"; it wins over an old "Enheter" if both exist.
+      const names = [...(LIST_ALIASES[key] ?? []), LISTS[key]].map(norm);
+      let found: (typeof all)[number] | undefined;
+      for (const want of names) {
+        found = all.find((l) => norm(l.displayName) === want || norm(l.name) === want);
+        if (found) break;
+      }
       if (!found) {
         conn.missing.push(LISTS[key]);
         return;

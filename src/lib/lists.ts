@@ -25,6 +25,9 @@ export const LISTS = {
 
 export type ListKey = keyof typeof LISTS;
 
+/** Other names a list may have, tried first. */
+export const LIST_ALIASES: Partial<Record<ListKey, string[]>> = { enheter: ['Enheter_1'] };
+
 export interface Row {
   _id: string;
   _created: string;
@@ -59,32 +62,50 @@ export const EMPTY_DATA: Data = {
 
 /* ---------- Device status ---------- */
 
+/**
+ * THE list of device statuses — dropdowns, filters, stat cards and colours all read from here.
+ * Matches the Status choices in SharePoint (Tillgänglig, Tilldelad, Trasig, Under reparation, Låst, Saknad,
+ * Stulen, Skrotad). "Utlånad – tillfälligt" is shown for devices on a temporary loan (legacy value "Utlånad").
+ */
 export const DEVICE_STATUSES = [
   'Tillgänglig',
   'Tilldelad',
   'Utlånad – tillfälligt',
   'Trasig',
   'Under reparation',
-  'Kasserad',
-  'Saknas',
+  'Låst',
+  'Saknad',
+  'Stulen',
+  'Skrotad',
 ] as const;
 export type DeviceStatus = (typeof DEVICE_STATUSES)[number];
 
+/** Statuses you can pick by hand in dropdowns (Utlånad follows the loans list). */
+export const PICKABLE_STATUSES: DeviceStatus[] = ['Tillgänglig', 'Tilldelad', 'Trasig', 'Under reparation', 'Låst', 'Saknad', 'Stulen', 'Skrotad'];
+
+/** Agandetyp values that mean "not assigned to anyone" — Tillgänglig + one of these = ledig. */
+export const UNASSIGNED_AGANDE = ['Ej tilldelad', 'Klassuppsättning'];
+
 /** Values stored in SharePoint that differ from the UI label (kept for compatibility with the teacher app). */
 const STORED_TO_UI: Record<string, DeviceStatus> = {
-  Scrapped: 'Kasserad',
+  Scrapped: 'Skrotad',
+  Kasserad: 'Skrotad',
+  Saknas: 'Saknad',
   Utlånad: 'Utlånad – tillfälligt',
   'Utlånad - tillfälligt': 'Utlånad – tillfälligt',
 };
 const UI_TO_STORED: Partial<Record<DeviceStatus, string>> = {
-  Kasserad: 'Scrapped',
   'Utlånad – tillfälligt': 'Utlånad',
 };
 
+/**
+ * Stored value → status. Never guesses "Tillgänglig" for a value it doesn't know: an unknown or empty status stays
+ * as it is, so it is not counted as available.
+ */
 export function deviceStatus(raw: unknown): DeviceStatus {
   const s = String(raw ?? '').trim();
   if ((DEVICE_STATUSES as readonly string[]).includes(s)) return s as DeviceStatus;
-  return STORED_TO_UI[s] ?? 'Tillgänglig';
+  return STORED_TO_UI[s] ?? (s as DeviceStatus);
 }
 
 export function storedDeviceStatus(s: DeviceStatus): string {
@@ -92,7 +113,7 @@ export function storedDeviceStatus(s: DeviceStatus): string {
 }
 
 /** Statuses that disconnect a device from its student. */
-export const DISCONNECTING: DeviceStatus[] = ['Trasig', 'Under reparation', 'Kasserad'];
+export const DISCONNECTING: DeviceStatus[] = ['Trasig', 'Under reparation', 'Skrotad', 'Saknad', 'Stulen'];
 
 /* ---------- Helpers ---------- */
 

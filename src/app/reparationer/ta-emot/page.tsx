@@ -224,7 +224,7 @@ function TaEmotInner() {
       )}
 
       {follow?.kind === 'byt' && followDevice && <SwapDialog device={followDevice} devices={devices} onClose={() => setFollow(null)} />}
-      {follow?.kind === 'kassera' && followDevice && <StatusDialog device={followDevice} devices={devices} initial="Kasserad" onClose={() => setFollow(null)} />}
+      {follow?.kind === 'kassera' && followDevice && <StatusDialog device={followDevice} devices={devices} initial="Skrotad" onClose={() => setFollow(null)} />}
     </>
   );
 }

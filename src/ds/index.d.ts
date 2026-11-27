@@ -1,7 +1,7 @@
 import type * as React from 'react';
 
 type Tone = 'green' | 'blue' | 'violet' | 'amber' | 'orange' | 'red' | 'gray' | 'crimson' | 'primary';
-type DeviceStatus = 'Tillgänglig' | 'Tilldelad' | 'Utlånad – tillfälligt' | 'Trasig' | 'Under reparation' | 'Kasserad' | 'Saknas';
+type DeviceStatus = 'Tillgänglig' | 'Tilldelad' | 'Utlånad – tillfälligt' | 'Trasig' | 'Under reparation' | 'Låst' | 'Saknad' | 'Stulen' | 'Skrotad' | 'Kasserad' | 'Saknas';
 type CaseStatus = 'Ny' | 'Pågår' | 'Pågående' | 'Väntar på del/leverantör' | 'Skickad på reparation' | 'Klar' | 'Avvisad';
 type RequestStatus = 'Ny' | 'Behandlas' | 'Klart';
 type LoanStatus = 'Aktiv' | 'Återlämnad' | 'Försenad';

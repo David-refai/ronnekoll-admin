@@ -102,7 +102,7 @@ export function DeviceForm({ device, devices, onClose }: { device?: DeviceView; 
         <div>
           <label className="field-label" htmlFor="f-ag">Ägandetyp</label>
           <select id="f-ag" className="select" value={v.Agandetyp} onChange={set('Agandetyp')}>
-            {unique(['Tilldelad elev', 'Skolans lånepool', 'Personal', v.Agandetyp]).map((x) => <option key={x}>{x}</option>)}
+            {unique([...store.choices('enheter', 'Agandetyp', ['Tilldelad elev', 'Klassuppsättning', 'Personal', 'Ej tilldelad', 'Låna dator']), v.Agandetyp]).filter(Boolean).map((x) => <option key={x}>{x}</option>)}
           </select>
         </div>
         <div>

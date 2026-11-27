@@ -88,7 +88,7 @@ export function makeDemo(now = new Date()): Data {
         Inköpsdatum: bought,
         Anteckningar: '',
         TillhorKlass: '',
-        Agandetyp: kategori === 'Elev' ? 'Tilldelad elev' : kategori === 'Lånepool' ? 'Skolans lånepool' : 'Personal',
+        Agandetyp: kategori === 'Elev' ? 'Tilldelad elev' : kategori === 'Lånepool' ? 'Låna dator' : 'Personal',
         Senastinventerad: iso(day(now, -Math.floor(r() * 160))).slice(0, 10),
       }));
     }

@@ -95,11 +95,11 @@ const REPORTS: Report[] = [
   },
   {
     id: 'modeller', title: 'Enheter per modell och status', desc: 'Antal per modell uppdelat på status och inköpsår.', icon: 'devices',
-    cols: ['Modell', 'Inköpsår', 'Totalt', 'Tilldelade', 'Lediga', 'Trasiga', 'Reparation', 'Kasserade'],
+    cols: ['Modell', 'Inköpsår', 'Totalt', 'Tilldelade', 'Lediga', 'Trasiga', 'Reparation', 'Skrotade'],
     rows: ({ devices }) => unique(devices.map((d) => d.modell || '—')).map((m) => {
       const list = devices.filter((d) => (d.modell || '—') === m);
       const c = (s: string) => list.filter((d) => d.status === s).length;
-      return { Modell: m, Inköpsår: unique(list.map((d) => d.inkop.slice(0, 4))).join(', '), Totalt: list.length, Tilldelade: c('Tilldelad'), Lediga: c('Tillgänglig'), Trasiga: c('Trasig'), Reparation: c('Under reparation'), Kasserade: c('Kasserad') };
+      return { Modell: m, Inköpsår: unique(list.map((d) => d.inkop.slice(0, 4))).join(', '), Totalt: list.length, Tilldelade: c('Tilldelad'), Lediga: c('Tillgänglig'), Trasiga: c('Trasig'), Reparation: c('Under reparation'), Skrotade: c('Skrotad') };
     }).sort((a, b) => b.Totalt - a.Totalt),
   },
   {

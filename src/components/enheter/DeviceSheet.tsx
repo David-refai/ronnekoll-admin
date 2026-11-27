@@ -104,7 +104,7 @@ export function DeviceSheet({
           <Button variant="tonal" size="sm" icon="swap_horiz" disabled={store.readOnly} onClick={onSwap}>Byt enhet</Button>
         )}
         <Button variant="tonal" size="sm" icon="report" onClick={() => router.push(`/felanmalningar?enhet=${encodeURIComponent(device.serial)}`)}>Skapa felanmälan</Button>
-        {device.status !== 'Under reparation' && device.status !== 'Kasserad' && (
+        {device.status !== 'Under reparation' && device.status !== 'Skrotad' && (
           <Button variant="tonal" size="sm" icon="local_shipping" onClick={() => router.push(`/reparationer/skicka?enhet=${encodeURIComponent(device.serial)}`)}>Skicka på reparation</Button>
         )}
         <Button variant="tonal" size="sm" icon="print" onClick={() => router.push(`/etiketter?serials=${encodeURIComponent(device.serial)}`)}>Skriv ut etikett</Button>

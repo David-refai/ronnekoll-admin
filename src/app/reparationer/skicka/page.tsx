@@ -112,7 +112,7 @@ function SkickaInner() {
     if (!d) return setFb({ state: 'error', title: 'Hittades inte i Enheter', serial: cleanScan(q) });
     if (picked.includes(d.serial)) return setFb({ state: 'warning', title: 'Redan i paketet', serial: d.assetId || d.serial });
     if (outSerials.has(serialKey(d.serial))) return setFb({ state: 'error', title: 'Är redan ute på reparation', serial: d.assetId || d.serial });
-    if (d.status === 'Kasserad') return setFb({ state: 'error', title: 'Enheten är kasserad', serial: d.assetId || d.serial });
+    if (d.status === 'Skrotad') return setFb({ state: 'error', title: 'Enheten är skrotad', serial: d.assetId || d.serial });
     toggle(d, true);
     setFb({ state: 'success', title: `Tillagd (${picked.length + 1})`, serial: d.assetId || d.serial });
   };

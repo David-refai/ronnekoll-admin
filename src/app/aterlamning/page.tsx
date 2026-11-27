@@ -102,7 +102,7 @@ function AterlamningInner() {
                 <div>
                   <label className="field-label" htmlFor="ret-status">Ny status</label>
                   <select id="ret-status" className="select" value={next} onChange={(e) => setNext(e.target.value as DeviceStatus)}>
-                    {(['Tillgänglig', 'Trasig', 'Under reparation', 'Kasserad'] as DeviceStatus[]).map((s) => <option key={s}>{s}</option>)}
+                    {(['Tillgänglig', 'Trasig', 'Under reparation', 'Låst', 'Skrotad'] as DeviceStatus[]).map((s) => <option key={s}>{s}</option>)}
                   </select>
                 </div>
                 <div className="row" style={{ justifyContent: 'flex-end' }}>

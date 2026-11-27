@@ -5,12 +5,12 @@ import { Banner, Button, Dialog, StatusBadge, TextField } from '@/ds';
 import { useRouter } from 'next/navigation';
 import { changeDeviceStatus, type Decision } from '@/lib/actions';
 import { serialKey, statusRule, type DeviceView } from '@/lib/derive';
-import { DEVICE_STATUSES, type DeviceStatus } from '@/lib/lists';
+import { PICKABLE_STATUSES as DEVICE_STATUSES, type DeviceStatus } from '@/lib/lists';
 import { useStore } from '@/lib/store';
 
 /**
  * Change status for one device. If the device is assigned and the new status
- * disconnects it (Trasig / Under reparation / Kasserad), asks: Byt enhet / Återlämna.
+ * disconnects it (Trasig / Under reparation / Skrotad / Saknad / Stulen), asks: Byt enhet / Återlämna.
  */
 export function StatusDialog({
   device,
@@ -97,7 +97,7 @@ export function StatusDialog({
       </div>
 
       {h && !needsDecision && !blocked && next === device.status && (
-        <span className="small muted">{h.kind === 'utlaning' ? 'Tillfälligt utlånad till' : 'Tilldelad'} {h.namn} ({h.klass}). Byter du till Tillgänglig, Trasig, Under reparation eller Kasserad frågar appen vad som ska hända med {h.kind === 'utlaning' ? 'lånet' : 'tilldelningen'}.</span>
+        <span className="small muted">{h.kind === 'utlaning' ? 'Tillfälligt utlånad till' : 'Tilldelad'} {h.namn} ({h.klass}). Byter du till Tillgänglig, Trasig, Under reparation, Saknad, Stulen eller Skrotad frågar appen vad som ska hända med {h.kind === 'utlaning' ? 'lånet' : 'tilldelningen'}.</span>
       )}
       {rule.kind === 'block' && (
         <Banner tone="warning" icon="block" title={`Kan inte sätta ${next} här`}

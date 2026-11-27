@@ -119,7 +119,7 @@ function EtiketterInner() {
   const visible: LRow[] = React.useMemo(
     () =>
       devices
-        .filter((d) => d.status !== 'Kasserad')
+        .filter((d) => d.status !== 'Skrotad')
         .filter((d) => (!klass || d.klass === klass) && (!modell || d.modell === modell) && (!noAsset || !d.assetId))
         .filter((d) => !needle || [d.assetId, d.serial, d.modell, d.holder?.namn, d.klass].join(' ').toLowerCase().includes(needle))
         .sort((a, b) => `${a.klass} ${a.assetId}`.localeCompare(`${b.klass} ${b.assetId}`, 'sv', { numeric: true }))
@@ -203,7 +203,7 @@ function EtiketterInner() {
                 <div className="field-label">Hela klassen</div>
                 <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
                   {classes.map((k) => {
-                    const inClass = devices.filter((d) => d.klass === k && d.status !== 'Kasserad');
+                    const inClass = devices.filter((d) => d.klass === k && d.status !== 'Skrotad');
                     const all = inClass.length > 0 && inClass.every((d) => selected.includes(serialKey(d.serial)));
                     return (
                       <Chip key={k} label={k} count={inClass.length} selected={all}

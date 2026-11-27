@@ -103,7 +103,7 @@ function buildChecks(data: Data, devices: DeviceView[], store: Store): Check[] {
     },
     {
       id: 'utan-modell', title: 'Enheter utan modell eller AssetID', desc: 'Saknar Modell eller AssetID (etikett).', tone: 'blue',
-      items: devices.filter((d) => d.status !== 'Kasserad' && (!d.modell || !d.assetId)).map((d) => ({ key: d.id, label: d.assetId || d.serial, sub: [!d.modell && 'saknar modell', !d.assetId && 'saknar AssetID'].filter(Boolean).join(', '), href: devHref(d.serial) })),
+      items: devices.filter((d) => d.status !== 'Skrotad' && (!d.modell || !d.assetId)).map((d) => ({ key: d.id, label: d.assetId || d.serial, sub: [!d.modell && 'saknar modell', !d.assetId && 'saknar AssetID'].filter(Boolean).join(', '), href: devHref(d.serial) })),
     },
     {
       id: 'logg-utan-tid', title: 'Aktivitetslogg utan Tidpunkt', desc: 'Loggrader där Tidpunkt är tom (skapad-datum används i stället).', tone: 'blue',

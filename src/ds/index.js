@@ -122,6 +122,7 @@ import * as React from 'react';
     // Enhetsstatus
     'Tillgänglig': ['green', 'check_circle'], 'Tilldelad': ['blue', 'person'], 'Utlånad – tillfälligt': ['violet', 'schedule'],
     'Trasig': ['red', 'broken_image'], 'Under reparation': ['amber', 'build'], 'Kasserad': ['gray', 'delete'], 'Saknas': ['crimson', 'help'],
+    'Skrotad': ['gray', 'delete'], 'Saknad': ['crimson', 'help'], 'Stulen': ['red', 'gpp_bad'], 'Låst': ['violet', 'lock'],
     // Ärendestatus
     'Ny': ['blue', 'fiber_new'], 'Pågår': ['violet', 'pending'], 'Pågående': ['violet', 'pending'], 'Väntar på del/leverantör': ['amber', 'hourglass_top'],
     'Skickad på reparation': ['orange', 'local_shipping'], 'Klar': ['green', 'check_circle'], 'Avvisad': ['gray', 'block'],

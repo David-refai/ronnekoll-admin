@@ -15,6 +15,13 @@ export function invColumn(store: Store): string | null {
   return Object.keys(meta.toInternal).find(isInvColumn) ?? null;
 }
 
+/** The stored Status value, or null when the list's Status choices don't have it (e.g. legacy "Utlånad"). */
+export function allowedStatus(store: Store, s: DeviceStatus): string | null {
+  const stored = storedDeviceStatus(s);
+  const choices = store.choices('enheter', 'Status', []);
+  return !choices.length || choices.includes(stored) ? stored : null;
+}
+
 /** Every time a device is physically handled (scanned, assigned, returned…) it counts as inventoried. */
 export function seen(store: Store): Record<string, string> {
   const col = invColumn(store);
@@ -128,7 +135,9 @@ export async function lendDevice(store: Store, s: StudentView, d: DeviceView) {
     Title: s.namn, ElevNamn: s.namn, EnhetID: d.serial, ElevID: s.elevId, PersonalID: store.userName,
     Utlåningsdatum: new Date().toISOString(), Status: 'Aktiv', Klass: s.klass,
   });
-  await store.update('enheter', d.id, { Status: storedDeviceStatus('Utlånad – tillfälligt'), ...seen(store) });
+  // A temporary loan is in the Utlåningar list; the device keeps its status if the list has no "Utlånad" choice.
+  const lent = allowedStatus(store, 'Utlånad – tillfälligt');
+  await store.update('enheter', d.id, { ...(lent ? { Status: lent } : {}), ...seen(store) });
   await log(store, { typ: 'Utlåning', enhetId: d.serial, elevId: s.elevId, detaljer: `Tillfälligt utlånad till ${s.namn} (${s.klass})` });
 }
 
