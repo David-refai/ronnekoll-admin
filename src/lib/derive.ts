@@ -3,7 +3,8 @@ import { invValue } from './lists';
 import { cleanScan } from './scan';
 
 export interface Holder {
-  kind: 'tilldelning' | 'utlaning';
+  /** tilldelning = student, utlaning = temporary loan, personal = staff (PersonalTilldelningar) */
+  kind: 'tilldelning' | 'utlaning' | 'personal';
   namn: string;
   klass: string;
   elevId: string;
@@ -63,6 +64,19 @@ export function activeAssignments(data: Data) {
   return map;
 }
 
+/** Staff devices: latest row per EnhetID with Återlämnad = Nej (append-only, same rule as Tilldelningar). */
+export function activeStaff(data: Data) {
+  const map = new Map<string, Row>();
+  const sorted = [...data.personaltilldelningar].sort((a, b) => time(a, 'Tilldelningsdatum') - time(b, 'Tilldelningsdatum'));
+  for (const t of sorted) {
+    const k = serialKey(t.EnhetID);
+    if (!k) continue;
+    if (yes(t['Återlämnad'])) map.delete(k);
+    else map.set(k, t);
+  }
+  return map;
+}
+
 export function activeLoans(data: Data) {
   const map = new Map<string, Row>();
   for (const l of data.utlaningar) if (str(l.Status) === 'Aktiv') map.set(serialKey(l.EnhetID), l);
@@ -82,6 +96,7 @@ export function buildDevices(data: Data): DeviceView[] {
   const students = indexStudents(data);
   const assigned = activeAssignments(data);
   const loans = activeLoans(data);
+  const staff = activeStaff(data);
   return data.enheter.map((e) => {
     const serial = str(e.Serienummer);
     const a = assigned.get(serialKey(serial));
@@ -89,6 +104,10 @@ export function buildDevices(data: Data): DeviceView[] {
     let holder: Holder | undefined;
     if (l) holder = { kind: 'utlaning', ...studentName(l, students), since: str(l['Utlåningsdatum']), row: l };
     else if (a) holder = { kind: 'tilldelning', ...studentName(a, students), since: str(a.Tilldelningsdatum), row: a };
+    else {
+      const p = staff.get(serialKey(serial));
+      if (p) holder = { kind: 'personal', namn: str(p.PersonalNamn) || str(p.PersonalEpost), klass: 'Personal', elevId: str(p.PersonalEpost), since: str(p.Tilldelningsdatum), row: p };
+    }
     return {
       id: e._id,
       row: e,
@@ -128,7 +147,7 @@ export function overview(data: Data, devices: DeviceView[]) {
   const studentsWithout = data.elever.filter((s) => !withDevice.has(str(s.ElevID).toLowerCase()));
 
   const mismatch = devices.filter(
-    (d) => (d.status === 'Tilldelad' && d.holder?.kind !== 'tilldelning') || (d.status === 'Tillgänglig' && d.holder),
+    (d) => (d.status === 'Tilldelad' && d.holder?.kind !== 'tilldelning' && d.holder?.kind !== 'personal') || (d.status === 'Tillgänglig' && d.holder),
   );
 
   return {

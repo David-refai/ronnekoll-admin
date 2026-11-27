@@ -61,7 +61,7 @@ export function DeviceSheet({
 
   const faults = d.felanmalningar.filter((r) => serialKey(r.EnhetID) === key);
   const h = device.holder;
-  const contract = h?.kind === 'tilldelning' ? h.row : undefined;
+  const contract = h?.kind === 'tilldelning' || h?.kind === 'personal' ? h.row : undefined;
 
   return (
     <SideSheet
@@ -85,7 +85,7 @@ export function DeviceSheet({
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700 }}>{h.namn}</div>
               <div className="small muted">
-                {h.klass} · {h.kind === 'utlaning' ? 'tillfälligt lån' : 'tilldelad'} sedan {shortDate(h.since)}
+                {h.kind === 'personal' ? `Personal${str(h.row.Mobilnummer) ? ' · ' + str(h.row.Mobilnummer) : ''}` : h.klass} · {h.kind === 'utlaning' ? 'tillfälligt lån' : 'tilldelad'} sedan {shortDate(h.since)}
               </div>
             </div>
             {contract && (

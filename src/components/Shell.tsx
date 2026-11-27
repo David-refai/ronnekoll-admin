@@ -23,6 +23,7 @@ export const ROUTES: Record<string, string> = {
   tilldelning: '/tilldelning',
   aterlamning: '/aterlamning',
   utlaning: '/utlaning',
+  personalenheter: '/personalenheter',
   felanmalningar: '/felanmalningar',
   skolarenden: '/skolarenden',
   losenord: '/losenord',

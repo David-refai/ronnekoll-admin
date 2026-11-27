@@ -148,7 +148,7 @@ export async function receiveRepair(
     if (r.fault) await setFault(store, r.fault, { Status: faultChoice(store, ['Klar', 'Löst', 'Åtgärdad', 'Avslutad'], 'Klar'), 'Åtgärd': v.atgard || 'Reparerad av leverantör' }, warnings);
     if (d) {
       const h = d.holder;
-      if (h && v.giveBack) await store.update('enheter', d.id, { Status: storedDeviceStatus(h.kind === 'tilldelning' ? 'Tilldelad' : 'Utlånad – tillfälligt') });
+      if (h && v.giveBack) await store.update('enheter', d.id, { Status: storedDeviceStatus(h.kind === 'utlaning' ? 'Utlånad – tillfälligt' : 'Tilldelad') });
       else if (h) await changeDeviceStatus(store, { ...d, status: 'Under reparation' }, 'Tillgänglig', { decision: 'aterlamna' });
       else await store.update('enheter', d.id, { Status: storedDeviceStatus('Tillgänglig') });
     }

@@ -82,6 +82,8 @@ export async function changeDeviceStatus(
         MottagenAv: store.userName,
         Skadebeskrivning: `Återlämnad vid statusändring till ${next}`,
       });
+    } else if (h.kind === 'personal') {
+      await store.update('personaltilldelningar', h.row._id, { Återlämnad: 'Ja', Återlämningsdatum: todayIso() });
     } else {
       await store.update('utlaningar', h.row._id, { Status: 'Återlämnad', Återlämningsdatum: todayIso() });
     }
@@ -163,6 +165,7 @@ export async function returnAssignment(store: Store, d: DeviceView, c: ReturnChe
   const h = d.holder;
   if (h?.kind === 'tilldelning') await store.update('tilldelningar', h.row._id, { Återlämnad: 'Ja' });
   if (h?.kind === 'utlaning') await store.update('utlaningar', h.row._id, { Status: 'Återlämnad', Återlämningsdatum: new Date().toISOString() });
+  if (h?.kind === 'personal') await store.update('personaltilldelningar', h.row._id, { Återlämnad: 'Ja', Återlämningsdatum: new Date().toISOString() });
   await store.create('aterlamningar', {
     Title: stamp('RET'), EnhetID: d.serial, Modell: d.modell, ElevNamn: h?.namn ?? '', ElevID: h?.elevId ?? '', Klass: h?.klass ?? '',
     Återlämningsdatum: new Date().toISOString(), LaddareMed: jn(c.LaddareMed), VaskaMed: jn(c.VaskaMed), SkarmSkadad: jn(c.SkarmSkadad),
@@ -207,4 +210,46 @@ export async function deleteStudent(store: Store, s: StudentView) {
 export async function deleteRow(store: Store, key: 'personal' | 'enheter', id: string, label: string, enhetId?: string) {
   await store.remove(key, id);
   await log(store, { typ: 'Borttagning', enhetId, detaljer: `${key === 'personal' ? 'Personal' : 'Enhet'} borttagen: ${label}` });
+}
+
+/* ---------- Staff devices (PersonalTilldelningar) ---------- */
+
+/** Mobil / PC / iPad / Övrigt from the device's product or model. */
+export function staffDeviceType(d: { produkt: string; modell: string }): string {
+  const t = `${d.produkt} ${d.modell}`.toLowerCase();
+  if (/ipad/.test(t)) return 'iPad';
+  if (/mobil|iphone|samsung galaxy|xcover|telefon|phone/.test(t)) return 'Mobil';
+  if (/pc|elitebook|thinkpad|laptop|dator|chromebook|probook/.test(t)) return 'PC';
+  return 'Övrigt';
+}
+
+/** Hands a device to a staff member. Staff sign themselves — no guardian, ElevID or Klass; not tied to läsår. */
+export async function handToStaff(
+  store: Store,
+  d: DeviceView,
+  p: { namn: string; epost: string; mobil: string },
+  opts: { typ: string; signed: boolean; note: string; kontraktUrl: string },
+) {
+  const now = new Date();
+  await store.create('personaltilldelningar', {
+    Title: stamp('PTIL', now), EnhetID: d.serial, AssetID: d.assetId, Enhetstyp: opts.typ, Modell: d.modell,
+    PersonalNamn: p.namn, PersonalEpost: p.epost, Mobilnummer: p.mobil, Tilldelningsdatum: now.toISOString(), Återlämnad: 'Nej',
+    SignaturStatus: opts.signed ? 'Signerad' : 'Väntar', SignaturDatum: opts.signed ? now.toISOString() : null,
+    KontraktURL: opts.kontraktUrl, Anteckningar: opts.note,
+  });
+  await store.update('enheter', d.id, { Status: storedDeviceStatus('Tilldelad'), ...seen(store) });
+  await log(store, { typ: 'Tilldelning', enhetId: d.serial, detaljer: `Personal: ${d.assetId || d.serial} till ${p.namn}${opts.signed ? '' : ' (kontrakt väntar signatur)'}` });
+}
+
+/** Staff returns a device: the row ends (Återlämnad = Ja) and the device becomes Tillgänglig (or the chosen status). */
+export async function returnFromStaff(store: Store, row: { _id: string; [k: string]: unknown }, d: DeviceView | undefined, next: DeviceStatus = 'Tillgänglig') {
+  await store.update('personaltilldelningar', row._id, { Återlämnad: 'Ja', Återlämningsdatum: new Date().toISOString() });
+  if (d) await store.update('enheter', d.id, { Status: storedDeviceStatus(next), ...seen(store) });
+  await log(store, { typ: 'Återlämning', enhetId: String(row.EnhetID ?? ''), detaljer: `Personal: ${String(row.PersonalNamn ?? '')} lämnade tillbaka ${String(row.AssetID || row.EnhetID || '')}` });
+}
+
+/** Marks the staff contract as signed. */
+export async function signStaff(store: Store, row: { _id: string; [k: string]: unknown }, kontraktUrl?: string) {
+  await store.update('personaltilldelningar', row._id, { SignaturStatus: 'Signerad', SignaturDatum: new Date().toISOString(), ...(kontraktUrl ? { KontraktURL: kontraktUrl } : {}) });
+  await log(store, { typ: 'Kontrakt', enhetId: String(row.EnhetID ?? ''), detaljer: `Personal: ${String(row.PersonalNamn ?? '')} signerade kontraktet` });
 }

@@ -21,6 +21,7 @@ export const LISTS = {
   brandslackare: 'Brandslackare',
   brandkontroller: 'Brandkontroller',
   reparationer: 'Reparationer',
+  personaltilldelningar: 'PersonalTilldelningar',
 } as const;
 
 export type ListKey = keyof typeof LISTS;
@@ -58,6 +59,7 @@ export const EMPTY_DATA: Data = {
   brandslackare: [],
   brandkontroller: [],
   reparationer: [],
+  personaltilldelningar: [],
 };
 
 /* ---------- Device status ---------- */
@@ -150,6 +152,25 @@ export const PROVISION: Partial<Record<ListKey, { description: string; columns: 
       { name: 'UtfordAv', type: 'text' },
     ],
   },
+  personaltilldelningar: {
+    description: 'Personalens enheter (mobil, PC …) med kontrakt. Skilt från elevernas Tilldelningar. En rad per utlämning; aktiv = senaste raden per EnhetID med Återlämnad = Nej.',
+    columns: [
+      { name: 'EnhetID', type: 'text' },
+      { name: 'AssetID', type: 'text' },
+      { name: 'Enhetstyp', type: 'choice', choices: ['Mobil', 'PC', 'iPad', 'Övrigt'] },
+      { name: 'Modell', type: 'text' },
+      { name: 'PersonalNamn', type: 'text' },
+      { name: 'PersonalEpost', type: 'text' },
+      { name: 'Mobilnummer', type: 'text' },
+      { name: 'Tilldelningsdatum', type: 'date' },
+      { name: 'Återlämnad', type: 'choice', choices: ['Ja', 'Nej'] },
+      { name: 'Återlämningsdatum', type: 'date' },
+      { name: 'SignaturStatus', type: 'choice', choices: ['Väntar', 'Signerad'] },
+      { name: 'SignaturDatum', type: 'date' },
+      { name: 'KontraktURL', type: 'text' },
+      { name: 'Anteckningar', type: 'note' },
+    ],
+  },
   reparationer: {
     description: 'Enheter som skickats på reparation eller garanti (RönneKoll). En rad per enhet och utskick.',
     columns: [
@@ -165,6 +186,13 @@ export const PROVISION: Partial<Record<ListKey, { description: string; columns: 
     ],
   },
 };
+
+/** Columns RönneKoll needs in lists that already exist (checked, never created automatically). */
+export const REQUIRED_COLUMNS: Partial<Record<ListKey, { name: string; type: string }[]>> = {
+  personal: [{ name: 'Mobilnummer', type: 'Single line of text' }],
+};
+
+export const STAFF_DEVICE_TYPES = ['Mobil', 'PC', 'iPad', 'Övrigt'];
 
 export const REPAIR_OUT = 'Skickad på reparation';
 export const REPAIR_FIXED = 'Mottagen – reparerad';

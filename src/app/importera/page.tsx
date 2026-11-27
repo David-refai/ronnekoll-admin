@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Badge, Banner, Button, Checkbox, DataTable, EmptyState, Icon, PageHeader, ScanCounters, ScanFeedback, SegmentedButton, Stepper, TextField,
+  Badge, Banner, Button, StatusBadge, Checkbox, DataTable, EmptyState, Icon, PageHeader, ScanCounters, ScanFeedback, SegmentedButton, Stepper, TextField,
   type Column,
 } from '@/ds';
 import { ScanInput } from '@/components/Scan';
@@ -11,6 +11,7 @@ import { PageState, useReady } from '@/components/PageState';
 import { log } from '@/lib/actions';
 import { buildDevices, serialKey, unique } from '@/lib/derive';
 import { exportXlsx } from '@/lib/export';
+import { deviceStatus, storedDeviceStatus } from '@/lib/lists';
 import { useStore } from '@/lib/store';
 
 /* ---------- model ---------- */
@@ -26,6 +27,7 @@ const FIELDS = [
   { key: 'Inköpsdatum', label: 'Inköpsdatum', guess: /inköp|inkop|purchase|datum|date/i },
   { key: 'TillhorKlass', label: 'Klass', guess: /klass|class/i },
   { key: 'Anteckningar', label: 'Anteckningar', guess: /antecknin|note|kommentar|order|leverant|garanti/i },
+  { key: 'Status', label: 'Status (annars Tillgänglig)', guess: /^status/i },
 ] as const;
 type FieldKey = (typeof FIELDS)[number]['key'];
 type Rec = Partial<Record<FieldKey, string>>;
@@ -237,7 +239,9 @@ export default function Importera() {
       try {
         await store.create('enheter', {
           Title: r.AssetID ?? '', AssetID: r.AssetID ?? '', Serienummer: r.Serienummer, ProduktID: r.ProduktID, Kategori: r.Kategori, Modell: r.Modell,
-          Agandetyp: r.Agandetyp, Plats: r.Plats, Inköpsdatum: r['Inköpsdatum'], TillhorKlass: r.TillhorKlass ?? '', Anteckningar: r.Anteckningar ?? '', Status: 'Tillgänglig',
+          Agandetyp: r.Agandetyp, Plats: r.Plats, Inköpsdatum: r['Inköpsdatum'], TillhorKlass: r.TillhorKlass ?? '', Anteckningar: r.Anteckningar ?? '',
+          // The file's own Status (e.g. Skrotad / Saknad) when it has one — never assumed Tillgänglig for those.
+          Status: r.Status ? storedDeviceStatus(deviceStatus(r.Status)) : 'Tillgänglig',
         });
         ok.push(r);
       } catch (e) {
@@ -278,12 +282,16 @@ export default function Importera() {
     { key: 'ProduktID', label: 'Produkt' },
     { key: 'Kategori', label: 'Kategori' },
     { key: 'Plats', label: 'Plats' },
+    { key: 'Status', label: 'Status', render: (r) => <StatusBadge status={deviceStatus(r.Status || 'Tillgänglig')} /> },
   ];
 
   return (
     <>
       <PageHeader title="Importera enheter" description="Ta emot en leverans: läs in en Excel-fil, klistra in en lista eller skanna enheterna en i taget."
-        actions={<Button variant="outlined" icon="event" onClick={() => router.push('/importera/inkopsdatum')}>Uppdatera inköpsdatum</Button>} />
+        actions={<>
+          <Button variant="outlined" icon="edit_note" onClick={() => router.push('/importera/uppdatera')}>Uppdatera befintliga</Button>
+          <Button variant="outlined" icon="event" onClick={() => router.push('/importera/inkopsdatum')}>Uppdatera inköpsdatum</Button>
+        </>} />
       {!ready ? <PageState /> : (
         <div className="stack" style={{ gap: 24 }}>
           <Stepper steps={STEPS} current={step} />

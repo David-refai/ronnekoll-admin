@@ -262,8 +262,21 @@ export function makeDemo(now = new Date()): Data {
     }));
   });
 
+  /* Staff devices (PersonalTilldelningar) */
+  const personaltilldelningar: Row[] = [];
+  enheter.filter((e) => e.Kategori === 'Personal' && !['Kasserad', 'Scrapped', 'Saknas'].includes(String(e.Status))).slice(0, 8).forEach((e, i) => {
+    const t = TEACHERS[i % TEACHERS.length];
+    const when = day(now, -40 - i * 9);
+    personaltilldelningar.push(row(500 + i, when, {
+      Title: `PTIL-${e.AssetID}`, EnhetID: e.Serienummer, AssetID: e.AssetID, Enhetstyp: /ipad/i.test(String(e.Modell)) ? 'iPad' : 'PC', Modell: e.Modell,
+      PersonalNamn: t[0], PersonalEpost: t[1], Mobilnummer: i % 3 ? `070-835 0${i} ${50 + i}` : '', Tilldelningsdatum: iso(when).slice(0, 10),
+      Återlämnad: 'Nej', SignaturStatus: i % 4 ? 'Signerad' : 'Väntar', SignaturDatum: i % 4 ? iso(when).slice(0, 10) : '', KontraktURL: '', Anteckningar: '',
+    }));
+    e.Status = 'Tilldelad';
+  });
+
   return {
-    brandslackare, brandkontroller, reparationer,
+    brandslackare, brandkontroller, reparationer, personaltilldelningar,
     enheter, elever, personal, tilldelningar, aterlamningar: [], utlaningar, felanmalningar,
     inventeringar, inventeringsrader: [], aktivitetslogg, losenord, skolarenden,
   };
