@@ -6,6 +6,7 @@ import { Icon, IconButton, StatusBadge } from '@/ds';
 import { CameraScanner } from '@/components/Scan';
 import { buildDevices, buildStudents, serialKey } from '@/lib/derive';
 import { cleanScan } from '@/lib/scan';
+import { staffDeviceType } from '@/lib/actions';
 import { useStore } from '@/lib/store';
 
 /** Top-bar search: results while you type (enheter + elever), Enter/scan opens the match, camera button. */
@@ -25,8 +26,29 @@ export function GlobalSearch({ onSubmit }: { onSubmit(q: string): void }) {
   const k = serialKey(q);
   const hits = React.useMemo(() => {
     if (n.length < 2) return [];
+    // Staff: ONE hit per person with all their devices (not one per phone/laptop).
+    const people = new Map<string, { namn: string; epost: string; devs: typeof devices }>();
+    for (const d of devices) {
+      if (d.holder?.kind !== 'personal') continue;
+      const e = d.holder.elevId.toLowerCase();
+      if (!people.has(e)) people.set(e, { namn: d.holder.namn, epost: e, devs: [] });
+      people.get(e)!.devs.push(d);
+    }
+    for (const p of store.data.personal) {
+      const e = String(p.Epost ?? '').toLowerCase();
+      if (e && !people.has(e)) people.set(e, { namn: String(p.Title ?? e), epost: e, devs: [] });
+    }
+    const staff = [...people.values()]
+      .filter((p) => `${p.namn} ${p.epost}`.toLowerCase().includes(n))
+      .slice(0, 5)
+      .map((p) => ({
+        key: 'p' + p.epost, icon: 'badge', title: p.namn,
+        sub: p.devs.length ? p.devs.map((d) => `${staffDeviceType(d)} ${d.assetId || d.serial}`).join(' · ') : 'Personal · inga enheter',
+        badge: '', go: () => router.push(`/personalenheter?open=${encodeURIComponent(p.epost)}`),
+      }));
     const dev = devices
-      .filter((d) => [d.assetId, d.serial, d.modell, d.holder?.namn, d.klass].join(' ').toLowerCase().includes(n) || (k && serialKey(d.serial).includes(k)))
+      // A staff member's devices are under their name above, so a name search doesn't list them again.
+      .filter((d) => [d.assetId, d.serial, d.modell, d.holder?.kind === 'personal' ? '' : d.holder?.namn, d.klass].join(' ').toLowerCase().includes(n) || (k && serialKey(d.serial).includes(k)))
       .slice(0, 6)
       .map((d) => ({
         key: 'd' + d.id, icon: 'laptop_chromebook', title: `${d.assetId || '—'} · ${d.serial}`, sub: [d.modell, d.holder ? `${d.holder.namn} ${d.holder.klass}` : d.plats].filter(Boolean).join(' · '),
@@ -39,8 +61,8 @@ export function GlobalSearch({ onSubmit }: { onSubmit(q: string): void }) {
         key: 's' + s.id, icon: 'school', title: s.namn, sub: [s.klass, s.device ? s.device.assetId || s.device.serial : 'utan enhet'].join(' · '),
         badge: '', go: () => router.push(`/elever?open=${encodeURIComponent(s.elevId || s.namn)}`),
       }));
-    return [...dev, ...stu];
-  }, [n, k, devices, students, router]);
+    return [...dev, ...staff, ...stu];
+  }, [n, k, devices, students, router, store.data.personal]);
 
   React.useEffect(() => setActive(0), [n]);
   React.useEffect(() => {
@@ -78,7 +100,7 @@ export function GlobalSearch({ onSubmit }: { onSubmit(q: string): void }) {
               onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => { h.go(); done(); }}>
               <Icon name={h.icon} size={20} />
               <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ fontWeight: 600, display: 'block' }} className={h.icon === 'school' ? undefined : 'mono'}>{h.title}</span>
+                <span style={{ fontWeight: 600, display: 'block' }} className={h.icon === 'school' || h.icon === 'badge' ? undefined : 'mono'}>{h.title}</span>
                 <span className="small muted">{h.sub}</span>
               </span>
               {h.badge && <StatusBadge status={h.badge as never} />}
