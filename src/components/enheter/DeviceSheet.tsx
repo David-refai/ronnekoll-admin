@@ -61,7 +61,7 @@ export function DeviceSheet({
 
   const faults = d.felanmalningar.filter((r) => serialKey(r.EnhetID) === key);
   const h = device.holder;
-  const contract = h?.kind === 'tilldelning' || h?.kind === 'personal' ? h.row : undefined;
+  const contract = h?.kind === 'tilldelning' ? h.row : undefined;
 
   return (
     <SideSheet

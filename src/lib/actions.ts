@@ -223,22 +223,21 @@ export function staffDeviceType(d: { produkt: string; modell: string }): string 
   return 'Övrigt';
 }
 
-/** Hands a device to a staff member. Staff sign themselves — no guardian, ElevID or Klass; not tied to läsår. */
+/** Hands a device to a staff member. No signature, guardian, ElevID or Klass; not tied to läsår. */
 export async function handToStaff(
   store: Store,
   d: DeviceView,
   p: { namn: string; epost: string; mobil: string },
-  opts: { typ: string; signed: boolean; note: string; kontraktUrl: string },
+  opts: { typ: string; note: string },
 ) {
   const now = new Date();
   await store.create('personaltilldelningar', {
     Title: stamp('PTIL', now), EnhetID: d.serial, AssetID: d.assetId, Enhetstyp: opts.typ, Modell: d.modell,
     PersonalNamn: p.namn, PersonalEpost: p.epost, Mobilnummer: p.mobil, Tilldelningsdatum: now.toISOString(), Återlämnad: 'Nej',
-    SignaturStatus: opts.signed ? 'Signerad' : 'Väntar', SignaturDatum: opts.signed ? now.toISOString() : null,
-    KontraktURL: opts.kontraktUrl, Anteckningar: opts.note,
+    Anteckningar: opts.note,
   });
   await store.update('enheter', d.id, { Status: storedDeviceStatus('Tilldelad'), ...seen(store) });
-  await log(store, { typ: 'Tilldelning', enhetId: d.serial, detaljer: `Personal: ${d.assetId || d.serial} till ${p.namn}${opts.signed ? '' : ' (kontrakt väntar signatur)'}` });
+  await log(store, { typ: 'Tilldelning', enhetId: d.serial, detaljer: `Personal: ${d.assetId || d.serial} till ${p.namn}` });
 }
 
 /** Staff returns a device: the row ends (Återlämnad = Ja) and the device becomes Tillgänglig (or the chosen status). */

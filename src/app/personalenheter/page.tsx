@@ -9,7 +9,7 @@ import { PageState, useReady } from '@/components/PageState';
 import { Portal } from '@/components/Portal';
 import { ProvisionLists } from '@/components/ProvisionLists';
 import { ScanInput } from '@/components/Scan';
-import { handToStaff, log, returnFromStaff, seen, signStaff, staffDeviceType } from '@/lib/actions';
+import { handToStaff, log, returnFromStaff, seen, staffDeviceType } from '@/lib/actions';
 import { buildDevices, serialKey, unique, type DeviceView } from '@/lib/derive';
 import { exportXlsx } from '@/lib/export';
 import { relDate, shortDate } from '@/lib/format';
@@ -17,7 +17,6 @@ import { STAFF_DEVICE_TYPES, str, withId, yes, type TRow } from '@/lib/lists';
 import { useStore } from '@/lib/store';
 import { pick, readRecords } from '@/lib/table';
 
-const signed = (r: TRow) => str(r.SignaturStatus) === 'Signerad';
 
 const ICON: Record<string, string> = { Mobil: 'smartphone', PC: 'laptop', iPad: 'tablet', Övrigt: 'devices_other' };
 
@@ -40,7 +39,6 @@ function PersonalenheterInner() {
   const all = withId(store.data.personaltilldelningar);
   const active = all.filter((r) => !yes(r['Återlämnad']));
   const [typ, setTyp] = React.useState<string | null>(null);
-  const [waiting, setWaiting] = React.useState(false);
   const [history, setHistory] = React.useState(false);
   const [view, setView] = React.useState<'kort' | 'lista'>('kort');
   const [q, setQ] = React.useState('');
@@ -51,7 +49,7 @@ function PersonalenheterInner() {
 
   const missing = store.mode === 'live' && store.connection && !store.connection.lists.personaltilldelningar;
   const n = q.trim().toLowerCase();
-  const rowMatch = (r: TRow) => (!typ || str(r.Enhetstyp) === typ) && (!waiting || !signed(r));
+  const rowMatch = (r: TRow) => !typ || str(r.Enhetstyp) === typ;
 
   // One entry per staff member (matched on e-mail), with all their devices.
   const people: Person[] = React.useMemo(() => {
@@ -98,9 +96,7 @@ function PersonalenheterInner() {
         <span style={{ flex: 1, minWidth: 0 }}>
           <span style={{ display: 'block', fontWeight: 600, lineHeight: '20px' }}>{str(r.Modell) || d?.modell || str(r.Enhetstyp)}</span>
           <span className="small muted mono" style={{ display: 'block' }}>{str(r.AssetID) || '—'} · {str(r.EnhetID)}</span>
-          <span style={{ display: 'inline-block', marginTop: 4 }}>
-            {back ? <Badge tone="gray">Återlämnad</Badge> : <StatusBadge status={signed(r) ? 'Signerad' : 'Väntar signatur'} />}
-          </span>
+          {back && <span style={{ display: 'inline-block', marginTop: 4 }}><Badge tone="gray">Återlämnad {shortDate(r['Återlämningsdatum'])}</Badge></span>}
         </span>
         <Icon name="chevron_right" size={20} />
       </button>
@@ -130,22 +126,19 @@ function PersonalenheterInner() {
         ) : <span className="rk-muted">—</span>;
       },
     })),
-    {
-      key: 'kontrakt', label: 'Kontrakt', sortable: false,
-      render: (p) => { const w = p.rows.filter((r) => !yes(r['Återlämnad']) && !signed(r)).length; return w ? <StatusBadge status="Väntar signatur" label={`${w} väntar`} /> : <StatusBadge status="Signerad" />; },
-    },
+    { key: 'antal', label: 'Enheter', sortable: false, render: (p) => <Badge tone="blue">{p.rows.filter((r) => !yes(r['Återlämnad'])).length}</Badge> },
   ];
 
   return (
     <>
       <PageHeader title="Personalens enheter"
-        description="En rad per person med alla enheter. Personalen signerar själv — inget läsår, enheten är personens tills den lämnas tillbaka."
+        description="En rad per person med alla enheter. Inget läsår och ingen signatur — enheten är personens tills den lämnas tillbaka."
         actions={<>
           <Button variant="outlined" icon="download" disabled={!allRows.length} onClick={() => exportXlsx('PersonalTilldelningar', [
             { label: 'Personal', value: (r: TRow) => str(r.PersonalNamn) }, { label: 'E-post', value: (r) => str(r.PersonalEpost) },
             { label: 'AssetID', value: (r) => str(r.AssetID) }, { label: 'Serienummer', value: (r) => str(r.EnhetID) }, { label: 'Typ', value: (r) => str(r.Enhetstyp) },
             { label: 'Modell', value: (r) => str(r.Modell) }, { label: 'Mobilnummer', value: (r) => str(r.Mobilnummer) },
-            { label: 'Tilldelad', value: (r) => str(r.Tilldelningsdatum).slice(0, 10) }, { label: 'Signatur', value: (r) => str(r.SignaturStatus) },
+            { label: 'Tilldelad', value: (r) => str(r.Tilldelningsdatum).slice(0, 10) }, 
             { label: 'Återlämnad', value: (r) => str(r['Återlämnad']) },
           ], allRows)}>Exportera</Button>
           <Button variant="outlined" icon="upload_file" disabled={store.readOnly || !!missing} onClick={() => setImporting(true)}>Importera fil</Button>
@@ -157,16 +150,15 @@ function PersonalenheterInner() {
           <ProvisionLists keys={['personaltilldelningar']} />
           <ListColumnsCheck list="personaltilldelningar" />
           <div className="grid-4">
-            <KpiCard label="Personal med enheter" value={people.filter((p) => p.rows.some((r) => !yes(r['Återlämnad']))).length} icon="groups" tone="blue" delta={`${active.length} enheter`} onClick={() => { setTyp(null); setWaiting(false); setHistory(false); }} />
+            <KpiCard label="Personal med enheter" value={people.filter((p) => p.rows.some((r) => !yes(r['Återlämnad']))).length} icon="groups" tone="blue" delta={`${active.length} enheter`} onClick={() => { setTyp(null); setHistory(false); }} />
             <KpiCard label="Mobiler" value={active.filter((r) => str(r.Enhetstyp) === 'Mobil').length} icon="smartphone" tone="violet" onClick={() => setTyp(typ === 'Mobil' ? null : 'Mobil')} />
             <KpiCard label="Datorer" value={active.filter((r) => str(r.Enhetstyp) === 'PC').length} icon="laptop" tone="gray" onClick={() => setTyp(typ === 'PC' ? null : 'PC')} />
-            <KpiCard label="Väntar signatur" value={active.filter((r) => !signed(r)).length} icon="draw" tone="amber" onClick={() => setWaiting(!waiting)} />
+            <KpiCard label="iPad / övrigt" value={active.filter((r) => !['Mobil', 'PC'].includes(str(r.Enhetstyp))).length} icon="tablet" tone="gray" onClick={() => setTyp(typ === 'iPad' ? null : 'iPad')} />
           </div>
           <div className="rk-filterbar">
             <div className="rk-filterbar__chips">
               <input className="select" style={{ height: 36, width: 240 }} placeholder="Sök namn, enhet, nummer…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Sök" />
               <FilterMenu label="Typ" value={typ} onChange={setTyp} options={STAFF_DEVICE_TYPES.map((v) => ({ value: v, count: active.filter((r) => str(r.Enhetstyp) === v).length }))} />
-              <Chip label="Väntar signatur" selected={waiting} count={active.filter((r) => !signed(r)).length} onClick={() => setWaiting(!waiting)} />
               <Chip label="Visa återlämnade" selected={history} onClick={() => setHistory(!history)} />
             </div>
             <div className="rk-filterbar__trailing">
@@ -231,12 +223,11 @@ export default function Personalenheter() {
 function StaffSheet({ row, device, onClose }: { row: TRow; device?: DeviceView; onClose(): void }) {
   const store = useStore();
   const [mobil, setMobil] = React.useState(str(row.Mobilnummer));
-  const [url, setUrl] = React.useState(str(row.KontraktURL));
   const [note, setNote] = React.useState(str(row.Anteckningar));
   const [busy, setBusy] = React.useState(false);
   const [confirmReturn, setConfirmReturn] = React.useState(false);
   const returned = yes(row['Återlämnad']);
-  const changed = mobil !== str(row.Mobilnummer) || url !== str(row.KontraktURL) || note !== str(row.Anteckningar);
+  const changed = mobil !== str(row.Mobilnummer) || note !== str(row.Anteckningar);
   const go = async (f: () => Promise<void>, msg: string) => {
     setBusy(true);
     try { await f(); store.toast({ icon: 'check_circle', message: msg }); onClose(); } catch (e) { store.toast({ icon: 'error', message: e instanceof Error ? e.message : String(e) }); setBusy(false); }
@@ -244,13 +235,12 @@ function StaffSheet({ row, device, onClose }: { row: TRow; device?: DeviceView; 
   return (
     <>
       <SideSheet open onClose={onClose} overline="Personalens enhet" title={str(row.PersonalNamn)}
-        subtitle={<div className="row" style={{ gap: 8, marginTop: 6 }}>{returned ? <Badge tone="gray">Återlämnad</Badge> : <StatusBadge status={signed(row) ? 'Signerad' : 'Väntar signatur'} />}<span className="small muted">{str(row.PersonalEpost)}</span></div>}
+        subtitle={<div className="row" style={{ gap: 8, marginTop: 6 }}>{returned && <Badge tone="gray">Återlämnad</Badge>}<span className="small muted">{str(row.PersonalEpost)}</span></div>}
         actions={<>
           {!returned && <Button variant="text" icon="assignment_return" disabled={busy || store.readOnly} onClick={() => setConfirmReturn(true)}>Återlämna</Button>}
           <span style={{ flex: 1 }} />
-          {!returned && !signed(row) && <Button variant="outlined" icon="draw" disabled={busy || store.readOnly} onClick={() => go(() => signStaff(store, row, url.trim()), `${str(row.PersonalNamn)} har signerat`)}>Markera signerad</Button>}
           <Button icon="check" disabled={!changed || busy || store.readOnly} onClick={() => go(async () => {
-            await store.update('personaltilldelningar', row._id, { Mobilnummer: mobil.trim(), KontraktURL: url.trim(), Anteckningar: note });
+            await store.update('personaltilldelningar', row._id, { Mobilnummer: mobil.trim(), Anteckningar: note });
           }, 'Sparat')}>Spara</Button>
         </>}>
         <dl className="kv" style={{ margin: '0 0 16px' }}>
@@ -258,13 +248,10 @@ function StaffSheet({ row, device, onClose }: { row: TRow; device?: DeviceView; 
           <dt>Modell</dt><dd>{str(row.Modell) || device?.modell || '—'} {str(row.Enhetstyp) && <Badge>{str(row.Enhetstyp)}</Badge>}</dd>
           <dt>Status i Enheter</dt><dd>{device ? <StatusBadge status={device.status} /> : <span className="muted">Finns inte i Enheter</span>}</dd>
           <dt>Tilldelad</dt><dd>{row.Tilldelningsdatum ? relDate(row.Tilldelningsdatum, false) : '—'}</dd>
-          <dt>Signerad</dt><dd>{signed(row) ? shortDate(row.SignaturDatum) || 'Ja' : 'Nej'}</dd>
           {returned && <><dt>Återlämnad</dt><dd>{shortDate(row['Återlämningsdatum'])}</dd></>}
         </dl>
         <div className="stack" style={{ gap: 14 }}>
           <TextField label="Mobilnummer" value={mobil} onChange={(e) => setMobil(e.target.value)} placeholder="070-123 45 67" />
-          <TextField label="Kontrakt (länk till PDF)" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="…/Delade dokument/Kontrakt/Personal/…pdf"
-            trailing={url.trim() ? <a className="rk-btn rk-btn--text rk-btn--sm" href={url.trim()} target="_blank" rel="noreferrer"><span>Öppna</span></a> : undefined} />
           <TextField label="Anteckningar" multiline rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
       </SideSheet>
@@ -293,8 +280,6 @@ function HandOut({ devices, initialMail = '', onClose }: { devices: DeviceView[]
   const [typ, setTyp] = React.useState('Övrigt');
   const person = staff.find((p) => str(p.Epost).toLowerCase() === mail);
   const [mobil, setMobil] = React.useState(() => str(store.data.personal.find((x) => str(x.Epost).toLowerCase() === initialMail)?.Mobilnummer));
-  const [signedNow, setSignedNow] = React.useState(true);
-  const [url, setUrl] = React.useState('');
   const [busy, setBusy] = React.useState(false);
 
   const onScan = (raw: string) => {
@@ -313,7 +298,7 @@ function HandOut({ devices, initialMail = '', onClose }: { devices: DeviceView[]
     if (!device || !person) return;
     setBusy(true);
     try {
-      await handToStaff(store, device, { namn: str(person.Title), epost: str(person.Epost).toLowerCase(), mobil: mobil.trim() }, { typ, signed: signedNow, note: '', kontraktUrl: url.trim() });
+      await handToStaff(store, device, { namn: str(person.Title), epost: str(person.Epost).toLowerCase(), mobil: mobil.trim() }, { typ, note: '' });
       store.toast({ icon: 'badge', message: `${device.assetId || device.serial} utlämnad till ${str(person.Title)}` });
       onClose();
     } catch (e) {
@@ -352,11 +337,6 @@ function HandOut({ devices, initialMail = '', onClose }: { devices: DeviceView[]
           </div>
           <TextField label="Mobilnummer" value={mobil} onChange={(e) => setMobil(e.target.value)} placeholder={typ === 'Mobil' ? '070-123 45 67' : 'Tomt för datorer'} />
         </div>
-        <TextField label="Kontrakt (länk till PDF, valfritt)" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="…/Delade dokument/Kontrakt/Personal/…" />
-        <label className="row small" style={{ gap: 8 }}>
-          <input type="checkbox" checked={signedNow} onChange={(e) => setSignedNow(e.target.checked)} />
-          {person ? `${str(person.Title)} har signerat kontraktet nu` : 'Personen har signerat kontraktet nu'}
-        </label>
         <span className="small muted">Enheten får status <b>Tilldelad</b>. Inget läsår — den är personens tills den lämnas tillbaka.</span>
       </Dialog>
     </Portal>
@@ -365,7 +345,7 @@ function HandOut({ devices, initialMail = '', onClose }: { devices: DeviceView[]
 
 /* ---------- Import PersonalTilldelningar.csv ---------- */
 
-const COLS = ['Title', 'EnhetID', 'AssetID', 'Enhetstyp', 'Modell', 'PersonalNamn', 'PersonalEpost', 'Mobilnummer', 'Tilldelningsdatum', 'Återlämnad', 'Återlämningsdatum', 'SignaturStatus', 'SignaturDatum', 'KontraktURL', 'Anteckningar'];
+const COLS = ['Title', 'EnhetID', 'AssetID', 'Enhetstyp', 'Modell', 'PersonalNamn', 'PersonalEpost', 'Mobilnummer', 'Tilldelningsdatum', 'Återlämnad', 'Återlämningsdatum', 'Anteckningar'];
 
 function ImportStaff({ devices, onClose }: { devices: DeviceView[]; onClose(): void }) {
   const store = useStore();
@@ -405,8 +385,7 @@ function ImportStaff({ devices, onClose }: { devices: DeviceView[]; onClose(): v
       values.EnhetID = p.d?.serial ?? p.serial;
       values.PersonalEpost = p.mail;
       values['Återlämnad'] = values['Återlämnad'] || 'Nej';
-      values.SignaturStatus = values.SignaturStatus || 'Väntar';
-      for (const k of ['Tilldelningsdatum', 'Återlämningsdatum', 'SignaturDatum']) if (!values[k]) values[k] = null;
+      for (const k of ['Tilldelningsdatum', 'Återlämningsdatum']) if (!values[k]) values[k] = null;
       try {
         await store.create('personaltilldelningar', values);
         n++;
