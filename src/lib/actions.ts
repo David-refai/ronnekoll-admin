@@ -181,15 +181,17 @@ export async function returnAssignment(store: Store, d: DeviceView, c: ReturnChe
   await log(store, { typ: 'Återlämning', enhetId: d.serial, elevId: h?.elevId, detaljer: `Återlämnad${h ? ' av ' + h.namn : ''}. Status: ${d.status} → ${next}.` });
 }
 
-export async function assignDevice(store: Store, s: StudentView, d: DeviceView, opts: { contractRequired: boolean; signed: boolean; signer: string; guardian: string }) {
-  await store.create('tilldelningar', {
+export async function assignDevice(store: Store, s: StudentView, d: DeviceView, opts: { contractRequired: boolean; signed: boolean; signer: string; guardian: string; guardianEmail?: string }) {
+  const row = await store.create('tilldelningar', {
     Title: stamp('TIL'), EnhetID: d.serial, ElevNamn: s.namn, ElevID: s.elevId, Klass: s.klass, PersonalID: store.userName,
     Tilldelningsdatum: new Date().toISOString(), Återlämnad: 'Nej', ContractRequired: opts.contractRequired ? 'Ja' : 'Nej',
     SignaturStatus: opts.contractRequired ? (opts.signed ? 'Signerad' : 'Väntar signatur') : '',
     SignaturAv: opts.signed ? opts.signer : '', SignaturDatum: opts.signed ? new Date().toISOString() : null, Vårdnadshavare: opts.guardian,
+    ...(opts.guardianEmail ? { VardnadshavareEpost: opts.guardianEmail } : {}),
   });
   await store.update('enheter', d.id, { Status: storedDeviceStatus('Tilldelad'), TillhorKlass: s.klass, Plats: 'Hos elev', ...seen(store) });
   await log(store, { typ: 'Tilldelning', enhetId: d.serial, elevId: s.elevId, detaljer: `Tilldelad till ${s.namn}${opts.contractRequired && !opts.signed ? ' (avtal väntar signatur)' : ''}` });
+  return row;
 }
 
 /* ---------- Cases ---------- */

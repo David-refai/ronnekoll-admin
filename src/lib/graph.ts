@@ -130,3 +130,28 @@ export async function sendMail(to: string, subject: string, body: string) {
 export async function me() {
   return call<{ displayName: string; mail: string; userPrincipalName: string }>('/me?$select=displayName,mail,userPrincipalName');
 }
+
+/** Uploads a file into the site's document library ("Delade dokument"), replacing a file with the same name. */
+export async function uploadToLibrary(siteId: string, path: string, data: Blob, contentType = 'application/pdf') {
+  const enc = path.split('/').map(encodeURIComponent).join('/');
+  return call<{ id: string; name: string; webUrl: string }>(`/sites/${siteId}/drive/root:/${enc}:/content?@microsoft.graph.conflictBehavior=replace`, {
+    method: 'PUT',
+    body: data,
+    headers: { 'Content-Type': contentType },
+  });
+}
+
+/** E-mail with attachments (base64) from the signed-in account. Needs Mail.Send. */
+export async function sendMailWithFiles(to: string[], subject: string, body: string, files: { name: string; contentType: string; base64: string }[]) {
+  return call<void>('/me/sendMail', {
+    method: 'POST',
+    body: JSON.stringify({
+      message: {
+        subject, body: { contentType: 'Text', content: body },
+        toRecipients: to.filter(Boolean).map((a) => ({ emailAddress: { address: a } })),
+        attachments: files.map((f) => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: f.name, contentType: f.contentType, contentBytes: f.base64 })),
+      },
+      saveToSentItems: true,
+    }),
+  });
+}

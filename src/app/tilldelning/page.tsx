@@ -10,6 +10,9 @@ import { ScanInput } from '@/components/Scan';
 import { FilterMenu } from '@/components/FilterMenu';
 import { PageState, useReady } from '@/components/PageState';
 import { assignDevice } from '@/lib/actions';
+import { buildContractPdf, contractFileName, contractFolder, mailContract, saveContract } from '@/lib/contract';
+import { PendingContracts, guardianEmailOf, signatureFromCanvas } from '@/components/ContractTools';
+import { str, yes } from '@/lib/lists';
 import { buildDevices, buildStudents, serialKey, unique, type DeviceView, type StudentView } from '@/lib/derive';
 import { useStore } from '@/lib/store';
 
@@ -20,14 +23,17 @@ function TilldelningInner() {
   const ready = useReady();
   const params = useSearchParams();
   const [mode, setMode] = React.useState<'en' | 'klass'>('en');
+  const [pendingOpen, setPendingOpen] = React.useState(false);
+  const pending = React.useMemo(() => buildDevices(store.data).filter((d) => d.holder?.kind === 'tilldelning' && yes(d.holder.row.ContractRequired) && str(d.holder.row.SignaturStatus) !== 'Signerad').length, [store.data]);
   return (
     <>
       <PageHeader
         title="Tilldelning"
         description="Dela ut en enhet till en elev — eller en hel klass i taget."
-        actions={<SegmentedButton label="Läge" value={mode} onChange={(v) => setMode(v as 'en' | 'klass')}
-          options={[{ value: 'en', label: 'En elev', icon: 'person' }, { value: 'klass', label: 'Klassutdelning', icon: 'groups' }]} />}
+        actions={<><Button variant="outlined" icon="draw" onClick={() => setPendingOpen(true)}>Väntar signatur ({pending})</Button><SegmentedButton label="Läge" value={mode} onChange={(v) => setMode(v as 'en' | 'klass')}
+          options={[{ value: 'en', label: 'En elev', icon: 'person' }, { value: 'klass', label: 'Klassutdelning', icon: 'groups' }]} /></>}
       />
+      {pendingOpen && <PendingContracts onClose={() => setPendingOpen(false)} />}
       {!ready ? <PageState /> : mode === 'en' ? <Single params={params} /> : <ClassStation />}
       {store.readOnly && <Banner tone="error" title="Token saknas eller har gått ut">Du kan inte spara tilldelningar just nu.</Banner>}
     </>
@@ -41,7 +47,11 @@ function Single({ params }: { params: URLSearchParams }) {
   const [student, setStudent] = React.useState<StudentView | null>(null);
   const [device, setDevice] = React.useState<DeviceView | null>(null);
   const [contract, setContract] = React.useState(true);
-  const [signNow, setSignNow] = React.useState(false);
+  // How the contract is signed: on screen now, sent to the guardian by e-mail, or printed / later.
+  const [how, setHow] = React.useState<'nu' | 'skicka' | 'senare'>('skicka');
+  const signNow = how === 'nu';
+  const [guardianEmail, setGuardianEmail] = React.useState('');
+  const sigRef = React.useRef<HTMLCanvasElement | null>(null);
   const [signed, setSigned] = React.useState(false);
   const [signer, setSigner] = React.useState('');
   const [guardian, setGuardian] = React.useState('');
@@ -56,14 +66,39 @@ function Single({ params }: { params: URLSearchParams }) {
 
   const cur = student ? students.find((s) => s.id === student.id) ?? student : null;
 
-  const reset = () => { setStudent(null); setDevice(null); setSigned(false); setSigner(''); setGuardian(''); setSignNow(false); };
+  React.useEffect(() => { if (cur && !guardianEmail) setGuardianEmail(guardianEmailOf(undefined, cur.row)); }, [cur]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reset = () => { setStudent(null); setDevice(null); setSigned(false); setSigner(''); setGuardian(''); setGuardianEmail(''); sigRef.current = null; };
 
   const submit = async () => {
     if (!cur || !device) return;
     setBusy(true);
     try {
-      await assignDevice(store, cur, device, { contractRequired: contract, signed: contract && signNow && signed, signer: signer || guardian, guardian });
-      store.toast({ icon: 'check_circle', message: `${device.assetId || device.serial} tilldelad ${cur.namn}${contract && !(signNow && signed) ? ' · avtal väntar signatur' : ''}` });
+      const isSigned = contract && signNow && signed;
+      const row = await assignDevice(store, cur, device, { contractRequired: contract, signed: isSigned, signer: signer || guardian, guardian, guardianEmail: guardianEmail.trim() });
+      let note = '';
+      if (contract) {
+        // The contract is always saved in Delade dokument/Kontrakt/<läsår> — signed or blank.
+        try {
+          const now = new Date();
+          const info = {
+            elevNamn: cur.namn, personnr: cur.personnr, klass: cur.klass, modell: device.modell, serial: device.serial, assetId: device.assetId,
+            guardian: guardian.trim(), guardianEmail: guardianEmail.trim(), date: now,
+            signature: isSigned && sigRef.current ? { dataUrl: signatureFromCanvas(sigRef.current), signer: (signer || guardian).trim(), date: now } : undefined,
+          };
+          const pdf = await buildContractPdf(info);
+          const fname = contractFileName(info, isSigned);
+          const link = await saveContract(store, row, pdf, fname, now);
+          note = ` · avtal sparat i ${contractFolder(cur.klass, now)}`;
+          if ((how === 'skicka' || isSigned) && guardianEmail.trim()) {
+            // Unsigned: sent for signing. Signed on screen: a copy to the guardian, like the Power App flow.
+            const r = await mailContract(store, [guardianEmail.trim()], pdf, fname, cur.namn, link, isSigned);
+            note += r === 'sent' ? ` och skickat till ${guardianEmail.trim()}` : r === 'mailto' ? ' — bifoga PDF:en i mejlet som öppnades' : '';
+          }
+        } catch (e) {
+          note = ` · OBS: avtalet kunde inte sparas (${e instanceof Error ? e.message : String(e)})`;
+        }
+      }
+      store.toast({ icon: 'check_circle', message: `${device.assetId || device.serial} tilldelad ${cur.namn}${contract && !isSigned ? ' · väntar signatur' : ''}${note}` });
       reset();
     } catch (e) {
       store.toast({ icon: 'error', message: e instanceof Error ? e.message : String(e) });
@@ -72,7 +107,7 @@ function Single({ params }: { params: URLSearchParams }) {
     }
   };
 
-  const canSubmit = cur && device && (!contract || !signNow || (signed && (signer || guardian)));
+  const canSubmit = cur && device && (!contract || (how === 'nu' ? signed && (signer || guardian) : how === 'skicka' ? /\S+@\S+\.\S+/.test(guardianEmail) : true));
 
   return (
     <div className="stack" style={{ gap: 24 }}>
@@ -100,16 +135,23 @@ function Single({ params }: { params: URLSearchParams }) {
         <Switch checked={contract} onChange={setContract} label={<span><b>Kontrakt krävs</b> — vårdnadshavare ska signera låneavtalet</span>} />
         {contract && (
           <>
-            <Switch checked={signNow} onChange={setSignNow} label="Signera nu på skärmen (annars: Väntar signatur, slutför senare)" />
-            {signNow && (
+            <SegmentedButton label="Hur signeras avtalet?" value={how} onChange={(v) => setHow(v as typeof how)}
+              options={[{ value: 'skicka', label: 'Skicka till vårdnadshavare', icon: 'forward_to_inbox' }, { value: 'nu', label: 'Signera nu', icon: 'draw' }, { value: 'senare', label: 'Skriv ut / senare', icon: 'print' }]} />
+            <div className="form-grid">
+              <TextField label="Vårdnadshavares namn" value={guardian} onChange={(e) => setGuardian(e.target.value)} placeholder="Namn på vårdnadshavare" />
+              <TextField label={`Vårdnadshavares e-post${how === 'skicka' ? ' *' : ''}`} type="email" value={guardianEmail} onChange={(e) => setGuardianEmail(e.target.value)} placeholder="namn@exempel.se" />
+            </div>
+            {how === 'nu' && (
               <div className="two-col">
-                <div className="stack">
-                  <TextField label="Vårdnadshavare" value={guardian} onChange={(e) => setGuardian(e.target.value)} placeholder="Namn på vårdnadshavare" />
-                  <TextField label="Signerat av" value={signer} onChange={(e) => setSigner(e.target.value)} placeholder="Vårdnadshavare eller elev" />
-                </div>
-                <SignaturePad label="Signatur" signer={signer || guardian} onSign={() => setSigned(true)} onClear={() => setSigned(false)} />
+                <TextField label="Signerat av" value={signer} onChange={(e) => setSigner(e.target.value)} placeholder="Vårdnadshavare (namnförtydligande)" />
+                <SignaturePad label="Signatur" signer={signer || guardian} onSign={(cv: HTMLCanvasElement) => { sigRef.current = cv; setSigned(true); }} onClear={() => { sigRef.current = null; setSigned(false); }} />
               </div>
             )}
+            <span className="small muted">
+              {how === 'skicka' ? 'Avtalet fylls i, sparas i Delade dokument/' + contractFolder(cur?.klass ?? '') + ' och mejlas som PDF. Står som Väntar signatur tills du laddar upp det underskrivna.'
+                : how === 'nu' ? 'Det signerade avtalet sparas i Delade dokument/' + contractFolder(cur?.klass ?? '') + ' och en kopia mejlas till vårdnadshavaren (om e-post finns).'
+                : 'Ett ifyllt men osignerat avtal sparas i Delade dokument/' + contractFolder(cur?.klass ?? '') + '. Skriv ut det eller skicka det senare under Väntar signatur.'}
+            </span>
           </>
         )}
       </section>
@@ -150,8 +192,16 @@ function ClassStation() {
     if (!free(d)) return setFb({ state: 'warning', title: `Enheten är ${d.status.toLowerCase()}`, serial: d.assetId || d.serial, detail: d.holder ? `Hos ${d.holder.namn} (${d.holder.klass})` : undefined });
     setBusy(true);
     try {
-      await assignDevice(store, sel, d, { contractRequired: true, signed: false, signer: '', guardian: '' });
-      setFb({ state: 'success', title: `Tilldelad ${sel.namn}`, serial: d.assetId || d.serial, detail: 'Avtal väntar signatur' });
+      const gEmail = guardianEmailOf(undefined, sel.row);
+      const row = await assignDevice(store, sel, d, { contractRequired: true, signed: false, signer: '', guardian: '', guardianEmail: gEmail });
+      // A filled-in, unsigned contract is saved for every student (Kontrakt/<läsår>/<klass>/).
+      let detail = 'Avtal väntar signatur · osignerat avtal sparat';
+      try {
+        const now = new Date();
+        const info = { elevNamn: sel.namn, personnr: sel.personnr, klass: sel.klass, modell: d.modell, serial: d.serial, assetId: d.assetId, guardian: '', guardianEmail: gEmail, date: now };
+        await saveContract(store, row, await buildContractPdf(info), contractFileName(info, false, now), now);
+      } catch (e) { detail = `Avtal väntar signatur · kunde inte spara avtalet (${e instanceof Error ? e.message : String(e)})`; }
+      setFb({ state: 'success', title: `Tilldelad ${sel.namn}`, serial: d.assetId || d.serial, detail });
       setSelId(null);
     } catch (e) {
       setFb({ state: 'error', title: 'Kunde inte spara', detail: e instanceof Error ? e.message : String(e) });

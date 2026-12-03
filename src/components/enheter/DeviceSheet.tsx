@@ -7,6 +7,7 @@ import { serialKey, type DeviceView } from '@/lib/derive';
 import { relDate, shortDate } from '@/lib/format';
 import { str, yes, type Row } from '@/lib/lists';
 import { warranty } from '@/lib/repair';
+import { ContractActions } from '@/components/ContractTools';
 import { useStore } from '@/lib/store';
 
 const LOG_TYPE: Record<string, TimelineEvent['type']> = {
@@ -80,7 +81,7 @@ export function DeviceSheet({
     >
       <div className="rk-card" style={{ boxShadow: 'none', background: 'var(--surface-container-low)' }}>
         {h ? (
-          <div className="row">
+          <div className="row" style={{ flexWrap: 'wrap' }}>
             <Avatar name={h.namn} size="lg" />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700 }}>{h.namn}</div>
@@ -93,6 +94,7 @@ export function DeviceSheet({
                 {str(contract.SignaturStatus) || (yes(contract.ContractRequired) ? 'Väntar signatur' : 'Inget kontrakt')}
               </Badge>
             )}
+            {contract && <div style={{ flexBasis: '100%' }}><ContractActions row={contract} /></div>}
           </div>
         ) : (
           <div className="row muted"><Icon name="inventory_2" size={22} /> Ledig · {device.plats || 'IT-förråd'}</div>
