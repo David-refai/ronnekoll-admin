@@ -128,30 +128,21 @@ export async function attachSigned(store: Store, row: Row, file: File, signer: s
   const pdf = file.type === 'application/pdf' ? file : await imageToPdf(file);
   const url = await saveContract(store, row, pdf, contractFileName(ctx, true));
   await store.update('tilldelningar', row._id, { SignaturStatus: 'Signerad', SignaturDatum: new Date().toISOString(), SignaturAv: signer || str(row['Vårdnadshavare']) });
-  // Like the Power App flow: the guardian gets a copy of the signed contract.
-  const to = str(row.VardnadshavareEpost).split(/[,;\s]+/).filter((x) => x.includes('@'));
-  if (to.length) { try { await mailContract(store, to, pdf, contractFileName(ctx, true), ctx.elevNamn, url, true); } catch { /* copy is best-effort */ } }
   await log(store, { typ: 'Kontrakt', enhetId: str(row.EnhetID), elevId: str(row.ElevID), detaljer: `Signerat avtal uppladdat${signer ? ` (${signer})` : ''}` });
   return url;
 }
 
-/** E-mails the contract to the guardian(s). Falls back to the mail program (without attachment) when Mail.Send is missing. */
-export async function mailContract(store: Store, to: string[], pdf: Blob, name: string, elevNamn: string, link?: string | null, signed = false) {
-  const subject = signed ? `Signerat låneavtal – ${elevNamn}` : `Låneavtal för elevdator – ${elevNamn}`;
-  const body = signed
-    ? `Hej!\n\nBifogat finns en kopia av det signerade låneavtalet för ${elevNamn}s dator. Spara det för er egen del.\n\nMed vänlig hälsning\n${store.userName}\nRönnenskolan`
-    : `Hej!\n\n${elevNamn} har fått en dator från skolan. Bifogat finns låneavtalet.\n\nSkriv under avtalet och lämna det till skolan, eller fota/skanna det och svara på det här mejlet.\n\nMed vänlig hälsning\n${store.userName}\nRönnenskolan`;
-  if (store.mode === 'demo') return 'demo' as const;
-  try {
-    await graph.sendMailWithFiles(to, subject, body, [{ name, contentType: 'application/pdf', base64: await toBase64(pdf) }]);
-    return 'sent' as const;
-  } catch {
-    // No Mail.Send: download the PDF and open the mail program so it can be attached by hand.
+/** Opens the PDF in a new tab for printing; falls back to downloading it when pop-ups are blocked. */
+export function printPdf(pdf: Blob, name: string, win?: Window | null) {
+  const url = URL.createObjectURL(pdf);
+  let w = win ?? null;
+  if (w && !w.closed) w.location.href = url;
+  else w = window.open(url, '_blank');
+  if (!w) {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(pdf);
+    a.href = url;
     a.download = name;
     a.click();
-    window.location.href = `mailto:${to.join(',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body + (link ? `\n\nAvtalet: ${link}` : '\n\n(Bifoga PDF-filen som laddades ner.)'))}`;
-    return 'mailto' as const;
   }
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

@@ -10,7 +10,7 @@ import { ScanInput } from '@/components/Scan';
 import { FilterMenu } from '@/components/FilterMenu';
 import { PageState, useReady } from '@/components/PageState';
 import { assignDevice } from '@/lib/actions';
-import { buildContractPdf, contractFileName, contractFolder, mailContract, saveContract } from '@/lib/contract';
+import { buildContractPdf, contractFileName, contractFolder, printPdf, saveContract } from '@/lib/contract';
 import { PendingContracts, guardianEmailOf, signatureFromCanvas } from '@/components/ContractTools';
 import { str, yes } from '@/lib/lists';
 import { buildDevices, buildStudents, serialKey, unique, type DeviceView, type StudentView } from '@/lib/derive';
@@ -48,7 +48,7 @@ function Single({ params }: { params: URLSearchParams }) {
   const [device, setDevice] = React.useState<DeviceView | null>(null);
   const [contract, setContract] = React.useState(true);
   // How the contract is signed: on screen now, sent to the guardian by e-mail, or printed / later.
-  const [how, setHow] = React.useState<'nu' | 'skicka' | 'senare'>('skicka');
+  const [how, setHow] = React.useState<'nu' | 'skriv'>('skriv');
   const signNow = how === 'nu';
   const [guardianEmail, setGuardianEmail] = React.useState('');
   const sigRef = React.useRef<HTMLCanvasElement | null>(null);
@@ -71,6 +71,8 @@ function Single({ params }: { params: URLSearchParams }) {
 
   const submit = async () => {
     if (!cur || !device) return;
+    // Open the print tab now, while the click still counts — browsers block pop-ups opened after a save.
+    const printWin = contract && how === 'skriv' ? window.open('', '_blank') : null;
     setBusy(true);
     try {
       const isSigned = contract && signNow && signed;
@@ -87,13 +89,10 @@ function Single({ params }: { params: URLSearchParams }) {
           };
           const pdf = await buildContractPdf(info);
           const fname = contractFileName(info, isSigned);
-          const link = await saveContract(store, row, pdf, fname, now);
+          // Printed first, so a failed upload never stops the paper copy.
+          if (!isSigned) printPdf(pdf, fname, printWin);
+          await saveContract(store, row, pdf, fname, now);
           note = ` · avtal sparat i ${contractFolder(cur.klass, now)}`;
-          if ((how === 'skicka' || isSigned) && guardianEmail.trim()) {
-            // Unsigned: sent for signing. Signed on screen: a copy to the guardian, like the Power App flow.
-            const r = await mailContract(store, [guardianEmail.trim()], pdf, fname, cur.namn, link, isSigned);
-            note += r === 'sent' ? ` och skickat till ${guardianEmail.trim()}` : r === 'mailto' ? ' — bifoga PDF:en i mejlet som öppnades' : '';
-          }
         } catch (e) {
           note = ` · OBS: avtalet kunde inte sparas (${e instanceof Error ? e.message : String(e)})`;
         }
@@ -101,13 +100,14 @@ function Single({ params }: { params: URLSearchParams }) {
       store.toast({ icon: 'check_circle', message: `${device.assetId || device.serial} tilldelad ${cur.namn}${contract && !isSigned ? ' · väntar signatur' : ''}${note}` });
       reset();
     } catch (e) {
+      printWin?.close();
       store.toast({ icon: 'error', message: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusy(false);
     }
   };
 
-  const canSubmit = cur && device && (!contract || (how === 'nu' ? signed && (signer || guardian) : how === 'skicka' ? /\S+@\S+\.\S+/.test(guardianEmail) : true));
+  const canSubmit = cur && device && (!contract || (how === 'nu' ? signed && (signer || guardian) : true));
 
   return (
     <div className="stack" style={{ gap: 24 }}>
@@ -136,10 +136,10 @@ function Single({ params }: { params: URLSearchParams }) {
         {contract && (
           <>
             <SegmentedButton label="Hur signeras avtalet?" value={how} onChange={(v) => setHow(v as typeof how)}
-              options={[{ value: 'skicka', label: 'Skicka till vårdnadshavare', icon: 'forward_to_inbox' }, { value: 'nu', label: 'Signera nu', icon: 'draw' }, { value: 'senare', label: 'Skriv ut / senare', icon: 'print' }]} />
+              options={[{ value: 'skriv', label: 'Skriv ut – signeras hemma', icon: 'print' }, { value: 'nu', label: 'Signera nu på skärmen', icon: 'draw' }]} />
             <div className="form-grid">
               <TextField label="Vårdnadshavares namn" value={guardian} onChange={(e) => setGuardian(e.target.value)} placeholder="Namn på vårdnadshavare" />
-              <TextField label={`Vårdnadshavares e-post${how === 'skicka' ? ' *' : ''}`} type="email" value={guardianEmail} onChange={(e) => setGuardianEmail(e.target.value)} placeholder="namn@exempel.se" />
+              <TextField label="Vårdnadshavares e-post" type="email" value={guardianEmail} onChange={(e) => setGuardianEmail(e.target.value)} placeholder="namn@exempel.se" />
             </div>
             {how === 'nu' && (
               <div className="two-col">
@@ -148,9 +148,8 @@ function Single({ params }: { params: URLSearchParams }) {
               </div>
             )}
             <span className="small muted">
-              {how === 'skicka' ? 'Avtalet fylls i, sparas i Delade dokument/' + contractFolder(cur?.klass ?? '') + ' och mejlas som PDF. Står som Väntar signatur tills du laddar upp det underskrivna.'
-                : how === 'nu' ? 'Det signerade avtalet sparas i Delade dokument/' + contractFolder(cur?.klass ?? '') + ' och en kopia mejlas till vårdnadshavaren (om e-post finns).'
-                : 'Ett ifyllt men osignerat avtal sparas i Delade dokument/' + contractFolder(cur?.klass ?? '') + '. Skriv ut det eller skicka det senare under Väntar signatur.'}
+              {how === 'nu' ? 'Det signerade avtalet sparas i Delade dokument/' + contractFolder(cur?.klass ?? '') + '.'
+                : 'Avtalet fylls i och öppnas för utskrift, och sparas osignerat i Delade dokument/' + contractFolder(cur?.klass ?? '') + '. När det kommer tillbaka: Väntar signatur → Ladda upp signerat.'}
             </span>
           </>
         )}
@@ -199,7 +198,9 @@ function ClassStation() {
       try {
         const now = new Date();
         const info = { elevNamn: sel.namn, personnr: sel.personnr, klass: sel.klass, modell: d.modell, serial: d.serial, assetId: d.assetId, guardian: '', guardianEmail: gEmail, date: now };
-        await saveContract(store, row, await buildContractPdf(info), contractFileName(info, false, now), now);
+        const pdf = await buildContractPdf(info);
+        printPdf(pdf, contractFileName(info, false, now));
+        await saveContract(store, row, pdf, contractFileName(info, false, now), now);
       } catch (e) { detail = `Avtal väntar signatur · kunde inte spara avtalet (${e instanceof Error ? e.message : String(e)})`; }
       setFb({ state: 'success', title: `Tilldelad ${sel.namn}`, serial: d.assetId || d.serial, detail });
       setSelId(null);

@@ -4,11 +4,11 @@ import * as React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Avatar, Badge, Button, Checkbox, Chip, DataTable, Dialog, EmptyState, IconButton, PageHeader, SegmentedButton, SideSheet,
-  StatusBadge, StudentCard, Timeline, type Column, type TimelineEvent,
+  StatusBadge, StudentCard, TextField, Timeline, type Column, type TimelineEvent,
 } from '@/ds';
 import { FilterMenu } from '@/components/FilterMenu';
 import { PageState, useReady } from '@/components/PageState';
-import { deleteStudent, moveStudents } from '@/lib/actions';
+import { deleteStudent, editStudent, moveStudents } from '@/lib/actions';
 import { SwapDialog } from '@/components/enheter/SwapDialog';
 import { ConfirmDelete } from '@/components/ConfirmDelete';
 import { buildDevices, buildStudents, maskPersonnr, searchStudents, unique, type StudentView } from '@/lib/derive';
@@ -180,6 +180,7 @@ function StudentSheet({ student: s, onClose }: { student: StudentView; onClose()
   const [reveal, setReveal] = React.useState(false);
   const [swap, setSwap] = React.useState(false);
   const [del, setDel] = React.useState(false);
+  const [editing, setEditing] = React.useState(false);
   const devices = React.useMemo(() => buildDevices(store.data), [store.data]);
   const keys = [s.elevId, s.epost].filter(Boolean).map((k) => k.toLowerCase());
   const mine = (r: Record<string, unknown>) => keys.includes(str(r.ElevID).toLowerCase()) || keys.includes(str(r.ElevEpost).toLowerCase());
@@ -202,6 +203,7 @@ function StudentSheet({ student: s, onClose }: { student: StudentView; onClose()
         s.device ? (
           <>
             <Button variant="danger-text" icon="delete" disabled={store.readOnly} onClick={() => setDel(true)}>Ta bort</Button>
+            <Button variant="outlined" icon="edit" disabled={store.readOnly} onClick={() => setEditing(true)}>Redigera</Button>
             <Button variant="outlined" icon="swap_horiz" disabled={store.readOnly} onClick={() => setSwap(true)}>Byt enhet</Button>
             <Button variant="outlined" icon="schedule" onClick={() => router.push(`/utlaning?elev=${encodeURIComponent(s.elevId || s.epost)}`)}>Låna ut</Button>
             <Button icon="assignment_return" onClick={() => router.push(`/aterlamning?enhet=${encodeURIComponent(s.device!.serial)}`)}>Återlämna</Button>
@@ -209,6 +211,7 @@ function StudentSheet({ student: s, onClose }: { student: StudentView; onClose()
         ) : (
           <>
             <Button variant="danger-text" icon="delete" disabled={store.readOnly} onClick={() => setDel(true)}>Ta bort</Button>
+            <Button variant="outlined" icon="edit" disabled={store.readOnly} onClick={() => setEditing(true)}>Redigera</Button>
             <Button variant="outlined" icon="schedule" onClick={() => router.push(`/utlaning?elev=${encodeURIComponent(s.elevId || s.epost)}`)}>Låna ut</Button>
             <Button icon="assignment_ind" onClick={() => router.push(`/tilldelning?elev=${encodeURIComponent(s.elevId || s.epost)}`)}>Tilldela enhet</Button>
           </>
@@ -244,6 +247,7 @@ function StudentSheet({ student: s, onClose }: { student: StudentView; onClose()
       </dl>
       <h3 className="section-title" style={{ fontSize: 16, margin: '24px 0 12px' }}>Historik</h3>
       {events.length ? <Timeline events={events} /> : <p className="small muted">Ingen historik.</p>}
+      {editing && <EditStudentDialog student={s} onClose={() => setEditing(false)} />}
       {swap && s.device && <SwapDialog device={s.device} devices={devices} onClose={() => setSwap(false)} />}
       {del && (
         <ConfirmDelete
@@ -260,6 +264,49 @@ function StudentSheet({ student: s, onClose }: { student: StudentView; onClose()
         </ConfirmDelete>
       )}
     </SideSheet>
+  );
+}
+
+const EDIT_FIELDS: { key: string; label: string; mono?: boolean }[] = [
+  { key: 'Title', label: 'Namn' },
+  { key: 'Klass', label: 'Klass' },
+  { key: 'Epost', label: 'E-post' },
+  { key: 'ElevID', label: 'ElevID', mono: true },
+  { key: 'Personnr', label: 'Personnummer', mono: true },
+  { key: 'Skåpnummer', label: 'Skåpnummer' },
+  { key: 'Tagg', label: 'Tagg' },
+];
+
+function EditStudentDialog({ student: s, onClose }: { student: StudentView; onClose(): void }) {
+  const store = useStore();
+  const classes = React.useMemo(() => unique(store.data.elever.map((e) => str(e.Klass)).filter(Boolean)).sort((a, b) => a.localeCompare(b, 'sv', { numeric: true })), [store.data.elever]);
+  // Only columns the list has (plus a guardian e-mail column if there is one).
+  const cols = store.connection?.lists.elever?.toInternal;
+  const extra = Object.keys(s.row).concat(cols ? Object.keys(cols) : []).find((k) => /v(å|a)rdnad.*(e-?post|mail)/i.test(k));
+  const fields = [...EDIT_FIELDS.filter((f) => !cols || f.key in cols || f.key in s.row), ...(extra ? [{ key: extra, label: 'Vårdnadshavares e-post' }] : [])];
+  const [v, setV] = React.useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f.key, str(s.row[f.key]) || (f.key === 'Title' ? s.namn : '')])));
+  const [busy, setBusy] = React.useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await editStudent(store, s, Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x.trim()])));
+      store.toast({ icon: 'check_circle', message: `${v.Title || s.namn} sparad${s.device && v.Klass !== s.klass ? ' · enheten följer med till ' + v.Klass : ''}` });
+      onClose();
+    } catch (e) {
+      store.toast({ icon: 'error', message: e instanceof Error ? e.message : String(e) });
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onClose={onClose} icon="edit" title={`Redigera ${s.namn}`}
+      actions={<><Button variant="text" onClick={onClose}>Avbryt</Button><Button icon="save" disabled={busy || store.readOnly || !v.Title?.trim()} onClick={save}>{busy ? 'Sparar…' : 'Spara'}</Button></>}>
+      <datalist id="edit-classes">{classes.map((c) => <option key={c} value={c} />)}</datalist>
+      {fields.map((f) => (
+        <TextField key={f.key} label={f.label} value={v[f.key] ?? ''} list={f.key === 'Klass' ? 'edit-classes' : undefined}
+          className={f.mono ? 'mono' : undefined} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
+      ))}
+      {s.device && <span className="small muted">Ändrad klass följer med till {s.device.assetId || s.device.serial} och tilldelningen.</span>}
+    </Dialog>
   );
 }
 

@@ -66,11 +66,31 @@ export async function connect(hostname: string, sitePath: string): Promise<Conne
         toInternal[label] = c.name;
         toDisplay[c.name] = label;
       }
+      // Columns the app uses under one name may be called something else in a list (e.g. "Tillhör klass" in Enheter_1).
+      for (const [canon, alts] of Object.entries(CANONICAL[key] ?? {})) {
+        if (toInternal[canon]) continue;
+        const want = [canon, ...alts].map(loose);
+        const c = cols.find((x) => !SYSTEM.has(x.name) && (want.includes(loose(x.displayName)) || want.includes(loose(x.name))));
+        if (!c) continue;
+        delete toInternal[toDisplay[c.name]];
+        toInternal[canon] = c.name;
+        toDisplay[c.name] = canon;
+      }
       conn.lists[key] = { id: found.id, toInternal, toDisplay, types, choices };
     }),
   );
   return conn;
 }
+
+/** "Tillhör klass", "Tillhor_x0020_klass", "TillhörKlass" → "tillhorklass". */
+const loose = (s: string) => s.replace(/_x0020_/g, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** The app's column name → other names the same column may have in the school's lists. */
+const CANONICAL: Partial<Record<ListKey, Record<string, string[]>>> = {
+  enheter: { TillhorKlass: ['Tillhör klass', 'Klass', 'Tillhörande klass', 'ElevKlass'], Plats: ['Placering', 'Location', 'Rum'], Agandetyp: ['Ägandetyp', 'Ägande'], Serienummer: ['Serial', 'Serienr'], AssetID: ['Asset ID', 'Inventarienummer'] },
+  tilldelningar: { VardnadshavareEpost: ['Vårdnadshavare e-post', 'VårdnadshavareEpost', 'Vårdnadshavares e-post'], KontraktURL: ['Kontrakt URL', 'Kontrakt', 'Avtal'] },
+  elever: { Klass: ['Elevklass', 'Klass/grupp'], Personnr: ['Personnummer', 'Personnr.'], Epost: ['E-post', 'Email', 'Mejl'], 'Skåpnummer': ['Skapnummer', 'Skåp'] },
+};
 
 function toRow(item: graph.SpItem, meta: ListMeta): Row {
   const row: Row = { _id: item.id, _created: item.createdDateTime, _modified: item.lastModifiedDateTime };

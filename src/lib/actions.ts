@@ -22,6 +22,18 @@ export function allowedStatus(store: Store, s: DeviceStatus): string | null {
   return !choices.length || choices.includes(stored) ? stored : null;
 }
 
+/** A Plats value the list accepts: exact choice, else a similar one (e.g. "Hos eleven", or the class itself). */
+export function platsValue(store: Store, wanted: string, klass = ''): string {
+  const choices = store.choices('enheter', 'Plats', []);
+  if (!choices.length) return wanted;
+  const lc = (x: string) => x.toLowerCase().trim();
+  return choices.find((c) => lc(c) === lc(wanted))
+    ?? (klass ? choices.find((c) => lc(c) === lc(klass)) : undefined)
+    ?? (/elev/i.test(wanted) ? choices.find((c) => /elev|hemma|utlån/i.test(c)) : undefined)
+    ?? (/förråd/i.test(wanted) ? choices.find((c) => /förråd|lager/i.test(c)) : undefined)
+    ?? wanted;
+}
+
 /** Every time a device is physically handled (scanned, assigned, returned…) it counts as inventoried. */
 export function seen(store: Store): Record<string, string> {
   const col = invColumn(store);
@@ -61,7 +73,7 @@ export async function changeDeviceStatus(
   if (h && opts.decision === 'byt' && opts.replacement && h.kind === 'tilldelning') {
     const r = opts.replacement;
     await store.update('tilldelningar', h.row._id, { EnhetID: r.serial });
-    await store.update('enheter', r.id, { Status: storedDeviceStatus('Tilldelad'), TillhorKlass: h.klass, Plats: 'Hos elev' });
+    await store.update('enheter', r.id, { Status: storedDeviceStatus('Tilldelad'), TillhorKlass: h.klass, Plats: platsValue(store, 'Hos elev', h.klass) });
     await store.update('enheter', device.id, { Status: storedDeviceStatus(next), TillhorKlass: '' });
     await log(store, { typ: 'Statusändring', enhetId: device.serial, elevId: h.elevId, detaljer: `Status: ${prev} → ${next}. Ersatt av ${r.serial}.` });
     await log(store, { typ: 'Byte', enhetId: r.serial, elevId: h.elevId, detaljer: `${h.namn} fick ${r.serial} i stället för ${device.serial}` });
@@ -127,9 +139,25 @@ export async function editDevice(store: Store, device: DeviceView, v: Partial<De
 export async function moveStudents(store: Store, students: StudentView[], klass: string) {
   for (const s of students) {
     if (s.klass === klass) continue;
-    await store.update('elever', s.id, { Klass: klass });
-    await log(store, { typ: 'Ändring', elevId: s.elevId, detaljer: `${s.namn} flyttad ${s.klass || '—'} → ${klass}` });
+    await editStudent(store, s, { Klass: klass });
   }
+}
+
+/** Saves a student; a new class or name also follows the student's device (Enheter.TillhorKlass) and active assignment. */
+export async function editStudent(store: Store, s: StudentView, v: Record<string, string>) {
+  const changed = Object.fromEntries(Object.entries(v).filter(([k, x]) => (x ?? '') !== String(s.row[k] ?? '')));
+  if (!Object.keys(changed).length) return;
+  await store.update('elever', s.id, changed);
+  const klass = changed.Klass, namn = changed.Title;
+  const d = s.device;
+  if (d && (klass !== undefined || namn !== undefined)) {
+    if (klass !== undefined) await store.update('enheter', d.id, { TillhorKlass: klass });
+    if (d.holder?.kind === 'tilldelning') {
+      await store.update('tilldelningar', d.holder.row._id, { ...(klass !== undefined ? { Klass: klass } : {}), ...(namn !== undefined ? { ElevNamn: namn } : {}) });
+    }
+  }
+  const what = Object.keys(changed).map((k) => `${k}: ${String(s.row[k] ?? '') || '—'} → ${changed[k] || '—'}`).join(', ');
+  await log(store, { typ: 'Ändring', elevId: s.elevId, enhetId: d?.serial, detaljer: `${s.namn} ändrad (${what})` });
 }
 
 export async function lendDevice(store: Store, s: StudentView, d: DeviceView) {
@@ -171,7 +199,7 @@ export async function returnAssignment(store: Store, d: DeviceView, c: ReturnChe
     Återlämningsdatum: new Date().toISOString(), LaddareMed: jn(c.LaddareMed), VaskaMed: jn(c.VaskaMed), SkarmSkadad: jn(c.SkarmSkadad),
     AndraSkador: jn(c.AndraSkador), Tagg: jn(c.Tagg), Skadebeskrivning: c.Skadebeskrivning, MottagenAv: store.userName,
   });
-  await store.update('enheter', d.id, { Status: storedDeviceStatus(next), TillhorKlass: '', Plats: next === 'Tillgänglig' ? 'IT-förråd' : 'IT-rummet', ...seen(store) });
+  await store.update('enheter', d.id, { Status: storedDeviceStatus(next), TillhorKlass: '', Plats: platsValue(store, next === 'Tillgänglig' ? 'IT-förråd' : 'IT-rummet'), ...seen(store) });
   if (c.SkarmSkadad || c.AndraSkador) {
     await createFault(store, {
       EnhetID: d.serial, TypAvFel: c.SkarmSkadad ? 'Skärm' : 'Fel', Prioritet: 'Normal',
@@ -189,7 +217,7 @@ export async function assignDevice(store: Store, s: StudentView, d: DeviceView, 
     SignaturAv: opts.signed ? opts.signer : '', SignaturDatum: opts.signed ? new Date().toISOString() : null, Vårdnadshavare: opts.guardian,
     ...(opts.guardianEmail ? { VardnadshavareEpost: opts.guardianEmail } : {}),
   });
-  await store.update('enheter', d.id, { Status: storedDeviceStatus('Tilldelad'), TillhorKlass: s.klass, Plats: 'Hos elev', ...seen(store) });
+  await store.update('enheter', d.id, { Status: storedDeviceStatus('Tilldelad'), TillhorKlass: s.klass, Plats: platsValue(store, 'Hos elev', s.klass), ...seen(store) });
   await log(store, { typ: 'Tilldelning', enhetId: d.serial, elevId: s.elevId, detaljer: `Tilldelad till ${s.namn}${opts.contractRequired && !opts.signed ? ' (avtal väntar signatur)' : ''}` });
   return row;
 }
